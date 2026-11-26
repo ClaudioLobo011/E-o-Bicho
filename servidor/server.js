@@ -35,6 +35,7 @@ const {
   startWhatsappAutomationWorker,
 } = require('./services/whatsappAutomationWorker');
 const User = require('./models/User');
+const comprasDesktop = require('./routes/comprasDesktop');
 const PdvDesktopHost = require('./models/PdvDesktopHost');
 const WhatsappIntegration = require('./models/WhatsappIntegration');
 const { startDesktopSyncChangeNotifier } = require('./services/desktopSyncChangeNotifier');
@@ -168,6 +169,8 @@ app.get('/readyz', (_req, res) => {
   });
 });
 
+app.use('/api/compras-desktop', comprasDesktop.router);
+app.use('/api', comprasDesktop.protectDesktopOperations);
 app.use('/api/funcionarios', require('./routes/adminFuncionarios'));
 
 
@@ -497,6 +500,10 @@ io.on('connection', (socket) => {
 
 async function startServer() {
   await connectDB();
+  const comprasReady = await comprasDesktop.checkDatabaseAccess();
+  if (process.env.COMPRAS_DESKTOP_ENV && !comprasReady) {
+    console.warn('Compras Desktop indisponível: verifique o ambiente e a credencial restrita ao banco da empresa.');
+  }
   if (String(process.env.SKIP_MAIL_VERIFY || '').toLowerCase() !== 'true') {
     void verifyMailer();
   }
