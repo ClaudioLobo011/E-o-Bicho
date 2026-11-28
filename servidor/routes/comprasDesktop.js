@@ -40,7 +40,7 @@ function currentIdentity() {
 
 function requireDesktopAdmin(req, res, next) {
   if (!desktopRoles.has(req.user?.originalRole)) {
-    return res.status(403).json({ message: 'O Compras requer uma conta administrativa desta empresa.' });
+    return res.status(403).json({ message: 'O aplicativo requer uma conta administrativa desta empresa.' });
   }
   return next();
 }
@@ -53,7 +53,7 @@ function requireCompany(req, res, next) {
   }
   return requireAuth(req, res, () => {
     if (!staffRoles.has(req.user.originalRole)) {
-      return res.status(403).json({ message: 'O Compras requer uma conta de colaborador desta empresa.' });
+      return res.status(403).json({ message: 'O aplicativo requer uma conta de colaborador desta empresa.' });
     }
     return next();
   });
@@ -77,7 +77,7 @@ router.use((_req, res, next) => {
 
 router.get('/identity', (_req, res) => {
   const identity = currentIdentity();
-  if (!identity.ready) return res.status(503).json({ message: 'Banco ou ambiente do Compras indisponível para esta empresa.' });
+  if (!identity.ready) return res.status(503).json({ message: 'Banco ou ambiente do aplicativo indisponível para esta empresa.' });
   return res.json(identity);
 });
 
@@ -95,6 +95,7 @@ router.post('/binding-change', requireCompany, requireDesktopAdmin, async (req, 
   try {
     const result = await mongoose.connection.db.collection('comprasdesktopbindingchanges').insertOne({
       from, to, authorId: req.user.id, authorizedAt: new Date(), appliedAt: null,
+      application: req.baseUrl === '/api/retaguarda-desktop' ? 'retaguarda' : 'compras',
     });
     return res.status(201).json({ changeId: String(result.insertedId) });
   } catch (error) {
@@ -120,4 +121,4 @@ function protectDesktopOperations(req, res, next) {
   return requireCompany(req, res, next);
 }
 
-module.exports = { router, checkDatabaseAccess, protectDesktopOperations };
+module.exports = { router, checkDatabaseAccess, protectDesktopOperations, requireCompany };

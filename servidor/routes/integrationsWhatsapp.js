@@ -3323,6 +3323,7 @@ router.post(
   requireAuth,
   authorizeRoles('admin', 'admin_master'),
   requireWhatsappNumberAccess(),
+  require('./retaguardaCampaigns').claimForWhatsapp,
   markWhatsappHumanReply,
   async (req, res) => {
   try {

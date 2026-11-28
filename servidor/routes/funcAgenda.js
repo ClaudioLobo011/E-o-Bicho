@@ -1832,6 +1832,12 @@ router.get('/sync/full', authMiddleware, requireStaff, async (req, res) => {
 });
 
 // ---------- CLIENTES (GERENCIAMENTO) ----------
+function desktopClientSearch(req, raw) {
+  if (req.get('X-EoBicho-Retaguarda-Client') !== '1' || !raw.includes('*')) return null;
+  const segments = raw.slice(0, 180).split(/\*+/).filter(Boolean).map(escapeRegex);
+  return segments.length ? new RegExp(segments.join('.*'), 'i') : /(?:)/i;
+}
+
 router.get('/clientes', authMiddleware, requireStaff, async (req, res) => {
   try {
     await atribuirCodigosParaClientesSemCodigo();
@@ -1842,8 +1848,9 @@ router.get('/clientes', authMiddleware, requireStaff, async (req, res) => {
 
     const filter = {};
     if (search) {
-      const regex = new RegExp(escapeRegex(search), 'i');
-      const only = onlyDigits(search);
+      const wildcard = desktopClientSearch(req, search);
+      const regex = wildcard || new RegExp(escapeRegex(search), 'i');
+      const only = wildcard ? '' : onlyDigits(search);
       const or = [
         { nomeCompleto: regex },
         { nomeContato: regex },
@@ -1851,6 +1858,9 @@ router.get('/clientes', authMiddleware, requireStaff, async (req, res) => {
         { email: regex },
         { apelido: regex },
       ];
+      if (wildcard) {
+        for (const field of ['cpf', 'cnpj', 'celular', 'telefone', 'celularSecundario', 'telefoneSecundario']) or.push({ [field]: wildcard });
+      }
       if (only.length >= 3) {
         or.push({ cpf: new RegExp(only) });
         or.push({ cnpj: new RegExp(only) });
@@ -2806,11 +2816,15 @@ router.get('/clientes/buscar', authMiddleware, requireStaff, async (req, res) =>
     const q = String(req.query.q || '').trim();
     const limit = Math.min(parseInt(req.query.limit || '8', 10), 20);
     if (!q) return res.json([]);
-    const regex = new RegExp(escapeRegex(q), 'i');
-    const onlyDigits = q.replace(/\D/g, '');
+    const wildcard = desktopClientSearch(req, q);
+    const regex = wildcard || new RegExp(escapeRegex(q), 'i');
+    const onlyDigits = wildcard ? '' : q.replace(/\D/g, '');
     const numericCode = parseCodigoCliente(onlyDigits);
 
     const or = [{ nomeCompleto: regex }, { nomeContato: regex }, { razaoSocial: regex }, { email: regex }];
+    if (wildcard) {
+      for (const field of ['cpf', 'cnpj', 'celular', 'telefone', 'celularSecundario', 'telefoneSecundario']) or.push({ [field]: wildcard });
+    }
     if (numericCode) {
       or.push({ codigoCliente: numericCode });
     }

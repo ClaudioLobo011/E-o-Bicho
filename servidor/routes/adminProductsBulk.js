@@ -25,7 +25,7 @@ const buildWildcardRegex = (value = '') => {
   const trimmed = value.trim();
   if (!trimmed) return null;
   const pattern = trimmed
-    .split('*')
+    .split(/\*+/)
     .map((segment) => escapeRegex(segment))
     .join('.*');
   return new RegExp(pattern, 'i');
@@ -34,6 +34,24 @@ const buildWildcardRegex = (value = '') => {
 const normalizeString = (value) => {
   if (value === null || value === undefined) return '';
   return String(value).trim();
+};
+
+const normalizeFilter = (value, useWildcard) => {
+  const text = normalizeString(value);
+  return useWildcard && /^[*\s]+$/.test(text) ? '' : text;
+};
+
+const addNumericColumnSearch = (conditions, field, input, useWildcard) => {
+  if (useWildcard && input.includes('*')) {
+    const regex = buildWildcardRegex(input.replaceAll(',', '.'));
+    conditions.push({ $expr: { $regexMatch: {
+      input: { $convert: { input: '$' + field, to: 'string', onNull: '', onError: '' } },
+      regex,
+    } } });
+    return;
+  }
+  const numeric = parseDecimalString(input);
+  if (numeric !== null) conditions.push({ [field]: numeric });
 };
 
 const normalizeForSearch = (value = '') => {
@@ -489,28 +507,30 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
       estoqueMax,
     } = req.query;
 
+    const useWildcard = req.get('X-EoBicho-Retaguarda-Client') === '1';
+    const fieldRegex = value => useWildcard ? (buildWildcardRegex(value) || /(?:)/i) : new RegExp(escapeRegex(value), 'i');
     const columnFilters = {
-      sku: normalizeString(req.query.col_sku),
-      barcode: normalizeString(req.query.col_barcode),
-      nome: normalizeString(req.query.col_nome),
-      marca: normalizeString(req.query.col_marca),
-      apresentacao: normalizeString(req.query.col_apresentacao),
-      peso: normalizeString(req.query.col_peso),
-      iat: normalizeString(req.query.col_iat),
-      tipoProduto: normalizeString(req.query.col_tipo_produto),
-      categorias: normalizeString(req.query.col_categorias),
-      idade: normalizeString(req.query.col_idade),
-      especie: normalizeString(req.query.col_especie),
-      porte: normalizeString(req.query.col_porte),
-      castrado: normalizeString(req.query.col_castrado),
-      unidade: normalizeString(req.query.col_unidade),
-      fornecedor: normalizeString(req.query.col_fornecedor),
-      situacao: normalizeString(req.query.col_situacao),
-      custo: normalizeString(req.query.col_custo),
-      markup: normalizeString(req.query.col_markup),
-      venda: normalizeString(req.query.col_venda),
-      stock: normalizeString(req.query.col_stock),
-      imagem: normalizeString(req.query.col_imagem),
+      sku: normalizeFilter(req.query.col_sku, useWildcard),
+      barcode: normalizeFilter(req.query.col_barcode, useWildcard),
+      nome: normalizeFilter(req.query.col_nome, useWildcard),
+      marca: normalizeFilter(req.query.col_marca, useWildcard),
+      apresentacao: normalizeFilter(req.query.col_apresentacao, useWildcard),
+      peso: normalizeFilter(req.query.col_peso, useWildcard),
+      iat: normalizeFilter(req.query.col_iat, useWildcard),
+      tipoProduto: normalizeFilter(req.query.col_tipo_produto, useWildcard),
+      categorias: normalizeFilter(req.query.col_categorias, useWildcard),
+      idade: normalizeFilter(req.query.col_idade, useWildcard),
+      especie: normalizeFilter(req.query.col_especie, useWildcard),
+      porte: normalizeFilter(req.query.col_porte, useWildcard),
+      castrado: normalizeFilter(req.query.col_castrado, useWildcard),
+      unidade: normalizeFilter(req.query.col_unidade, useWildcard),
+      fornecedor: normalizeFilter(req.query.col_fornecedor, useWildcard),
+      situacao: normalizeFilter(req.query.col_situacao, useWildcard),
+      custo: normalizeFilter(req.query.col_custo, useWildcard),
+      markup: normalizeFilter(req.query.col_markup, useWildcard),
+      venda: normalizeFilter(req.query.col_venda, useWildcard),
+      stock: normalizeFilter(req.query.col_stock, useWildcard),
+      imagem: normalizeFilter(req.query.col_imagem, useWildcard),
     };
 
     const sortKeyRaw = normalizeString(req.query.sortKey);
@@ -525,14 +545,14 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
     const andConditions = [];
 
     if (sku) {
-      filters.cod = { $regex: new RegExp(escapeRegex(sku), 'i') };
+      filters.cod = { $regex: fieldRegex(sku) };
     }
 
     if (nome) {
-      const nomeRegex = buildWildcardRegex(nome) || new RegExp(escapeRegex(nome), 'i');
+      const nomeRegex = buildWildcardRegex(nome) || fieldRegex(nome);
       const normalizedNome = normalizeForSearch(nome);
       const normalizedNomeRegex = normalizedNome
-        ? buildWildcardRegex(normalizedNome) || new RegExp(escapeRegex(normalizedNome), 'i')
+        ? buildWildcardRegex(normalizedNome) || fieldRegex(normalizedNome)
         : null;
 
       const nomeConditions = [];
@@ -553,7 +573,7 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
     }
 
     if (barcode) {
-      const safeBarcode = escapeRegex(barcode);
+      const safeBarcode = fieldRegex(barcode).source;
       andConditions.push({
         $or: [
           { codbarras: { $regex: new RegExp(safeBarcode, 'i') } },
@@ -567,7 +587,7 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
     }
 
     if (referencia) {
-      filters.referencia = { $regex: new RegExp(escapeRegex(referencia), 'i') };
+      filters.referencia = { $regex: fieldRegex(referencia) };
     }
 
     if (tipoProduto) {
@@ -575,7 +595,7 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
     }
 
     if (marca) {
-      filters.marca = { $regex: new RegExp(escapeRegex(marca), 'i') };
+      filters.marca = { $regex: fieldRegex(marca) };
     }
 
     if (categoria) {
@@ -586,7 +606,7 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
     }
 
     if (fornecedor) {
-      andConditions.push({ 'fornecedores.fornecedor': { $regex: new RegExp(escapeRegex(fornecedor), 'i') } });
+      andConditions.push({ 'fornecedores.fornecedor': { $regex: fieldRegex(fornecedor) } });
     }
 
     if (situacao === 'ativo') {
@@ -602,11 +622,11 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
     }
 
     if (columnFilters.sku) {
-      andConditions.push({ cod: { $regex: new RegExp(escapeRegex(columnFilters.sku), 'i') } });
+      andConditions.push({ cod: { $regex: fieldRegex(columnFilters.sku) } });
     }
 
     if (columnFilters.barcode) {
-      const barcodeRegex = new RegExp(escapeRegex(columnFilters.barcode), 'i');
+      const barcodeRegex = fieldRegex(columnFilters.barcode);
       andConditions.push({
         $or: [
           { codbarras: { $regex: barcodeRegex } },
@@ -617,10 +637,10 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
 
     if (columnFilters.nome) {
       const columnNomeRegex =
-        buildWildcardRegex(columnFilters.nome) || new RegExp(escapeRegex(columnFilters.nome), 'i');
+        buildWildcardRegex(columnFilters.nome) || fieldRegex(columnFilters.nome);
       const columnNormalizedNome = normalizeForSearch(columnFilters.nome);
       const columnNormalizedRegex = columnNormalizedNome
-        ? buildWildcardRegex(columnNormalizedNome) || new RegExp(escapeRegex(columnNormalizedNome), 'i')
+        ? buildWildcardRegex(columnNormalizedNome) || fieldRegex(columnNormalizedNome)
         : null;
 
       const columnConditions = [];
@@ -639,52 +659,49 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
     }
 
     if (columnFilters.marca) {
-      andConditions.push({ marca: { $regex: new RegExp(escapeRegex(columnFilters.marca), 'i') } });
+      andConditions.push({ marca: { $regex: fieldRegex(columnFilters.marca) } });
     }
 
     if (columnFilters.apresentacao) {
-      andConditions.push({ 'especificacoes.apresentacao': { $regex: new RegExp(escapeRegex(columnFilters.apresentacao), 'i') } });
+      andConditions.push({ 'especificacoes.apresentacao': { $regex: fieldRegex(columnFilters.apresentacao) } });
     }
 
-    const columnWeight = parseDecimalString(columnFilters.peso);
-    if (columnWeight !== null) {
-      andConditions.push({ peso: columnWeight });
-    }
+    addNumericColumnSearch(andConditions, 'peso', columnFilters.peso, useWildcard);
 
     if (columnFilters.iat) {
-      andConditions.push({ iat: { $regex: new RegExp(escapeRegex(columnFilters.iat), 'i') } });
+      andConditions.push({ iat: { $regex: fieldRegex(columnFilters.iat) } });
     }
 
     if (columnFilters.tipoProduto) {
-      andConditions.push({ tipoProduto: { $regex: new RegExp(escapeRegex(columnFilters.tipoProduto), 'i') } });
+      andConditions.push({ tipoProduto: { $regex: fieldRegex(columnFilters.tipoProduto) } });
     }
 
     if (columnFilters.categorias) {
-      andConditions.push({ categorias: { $elemMatch: { $regex: new RegExp(escapeRegex(columnFilters.categorias), 'i') } } });
+      andConditions.push({ categorias: { $elemMatch: { $regex: fieldRegex(columnFilters.categorias) } } });
     }
 
     if (columnFilters.idade) {
-      andConditions.push({ 'especificacoes.idade': { $regex: new RegExp(escapeRegex(columnFilters.idade), 'i') } });
+      andConditions.push({ 'especificacoes.idade': { $regex: fieldRegex(columnFilters.idade) } });
     }
 
     if (columnFilters.especie) {
-      andConditions.push({ 'especificacoes.pet': { $regex: new RegExp(escapeRegex(columnFilters.especie), 'i') } });
+      andConditions.push({ 'especificacoes.pet': { $regex: fieldRegex(columnFilters.especie) } });
     }
 
     if (columnFilters.porte) {
-      andConditions.push({ 'especificacoes.porteRaca': { $regex: new RegExp(escapeRegex(columnFilters.porte), 'i') } });
+      andConditions.push({ 'especificacoes.porteRaca': { $regex: fieldRegex(columnFilters.porte) } });
     }
 
     if (columnFilters.castrado) {
-      andConditions.push({ 'especificacoes.castracao': { $regex: new RegExp(escapeRegex(columnFilters.castrado), 'i') } });
+      andConditions.push({ 'especificacoes.castracao': { $regex: fieldRegex(columnFilters.castrado) } });
     }
 
     if (columnFilters.unidade) {
-      andConditions.push({ unidade: { $regex: new RegExp(escapeRegex(columnFilters.unidade), 'i') } });
+      andConditions.push({ unidade: { $regex: fieldRegex(columnFilters.unidade) } });
     }
 
     if (columnFilters.fornecedor) {
-      andConditions.push({ 'fornecedores.fornecedor': { $regex: new RegExp(escapeRegex(columnFilters.fornecedor), 'i') } });
+      andConditions.push({ 'fornecedores.fornecedor': { $regex: fieldRegex(columnFilters.fornecedor) } });
     }
 
     if (columnFilters.situacao) {
@@ -696,20 +713,11 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
       }
     }
 
-    const columnCost = parseDecimalString(columnFilters.custo);
-    if (columnCost !== null) {
-      andConditions.push({ custo: columnCost });
-    }
+    addNumericColumnSearch(andConditions, 'custo', columnFilters.custo, useWildcard);
 
-    const columnSale = parseDecimalString(columnFilters.venda);
-    if (columnSale !== null) {
-      andConditions.push({ venda: columnSale });
-    }
+    addNumericColumnSearch(andConditions, 'venda', columnFilters.venda, useWildcard);
 
-    const columnStock = parseDecimalString(columnFilters.stock);
-    if (columnStock !== null) {
-      andConditions.push({ stock: columnStock });
-    }
+    addNumericColumnSearch(andConditions, 'stock', columnFilters.stock, useWildcard);
 
     const minStock = parseNumber(estoqueMin);
     const maxStock = parseNumber(estoqueMax);
@@ -931,7 +939,7 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
           },
         });
       } else {
-        const markupRegex = escapeRegex(markupFilterRaw);
+        const markupRegex = fieldRegex(markupFilterRaw).source;
         pipeline.push({
           $match: {
             $expr: {
@@ -1051,28 +1059,30 @@ router.get(
         estoqueMax,
       } = req.query;
 
+      const useWildcard = req.get('X-EoBicho-Retaguarda-Client') === '1';
+      const fieldRegex = value => useWildcard ? (buildWildcardRegex(value) || /(?:)/i) : new RegExp(escapeRegex(value), 'i');
       const columnFilters = {
-        sku: normalizeString(req.query.col_sku),
-        barcode: normalizeString(req.query.col_barcode),
-        nome: normalizeString(req.query.col_nome),
-        marca: normalizeString(req.query.col_marca),
-        apresentacao: normalizeString(req.query.col_apresentacao),
-        peso: normalizeString(req.query.col_peso),
-        iat: normalizeString(req.query.col_iat),
-        tipoProduto: normalizeString(req.query.col_tipo_produto),
-        categorias: normalizeString(req.query.col_categorias),
-        idade: normalizeString(req.query.col_idade),
-        especie: normalizeString(req.query.col_especie),
-        porte: normalizeString(req.query.col_porte),
-        castrado: normalizeString(req.query.col_castrado),
-        unidade: normalizeString(req.query.col_unidade),
-        fornecedor: normalizeString(req.query.col_fornecedor),
-        situacao: normalizeString(req.query.col_situacao),
-        custo: normalizeString(req.query.col_custo),
-        markup: normalizeString(req.query.col_markup),
-        venda: normalizeString(req.query.col_venda),
-        stock: normalizeString(req.query.col_stock),
-        imagem: normalizeString(req.query.col_imagem),
+        sku: normalizeFilter(req.query.col_sku, useWildcard),
+        barcode: normalizeFilter(req.query.col_barcode, useWildcard),
+        nome: normalizeFilter(req.query.col_nome, useWildcard),
+        marca: normalizeFilter(req.query.col_marca, useWildcard),
+        apresentacao: normalizeFilter(req.query.col_apresentacao, useWildcard),
+        peso: normalizeFilter(req.query.col_peso, useWildcard),
+        iat: normalizeFilter(req.query.col_iat, useWildcard),
+        tipoProduto: normalizeFilter(req.query.col_tipo_produto, useWildcard),
+        categorias: normalizeFilter(req.query.col_categorias, useWildcard),
+        idade: normalizeFilter(req.query.col_idade, useWildcard),
+        especie: normalizeFilter(req.query.col_especie, useWildcard),
+        porte: normalizeFilter(req.query.col_porte, useWildcard),
+        castrado: normalizeFilter(req.query.col_castrado, useWildcard),
+        unidade: normalizeFilter(req.query.col_unidade, useWildcard),
+        fornecedor: normalizeFilter(req.query.col_fornecedor, useWildcard),
+        situacao: normalizeFilter(req.query.col_situacao, useWildcard),
+        custo: normalizeFilter(req.query.col_custo, useWildcard),
+        markup: normalizeFilter(req.query.col_markup, useWildcard),
+        venda: normalizeFilter(req.query.col_venda, useWildcard),
+        stock: normalizeFilter(req.query.col_stock, useWildcard),
+        imagem: normalizeFilter(req.query.col_imagem, useWildcard),
       };
 
       const sortKeyRaw = normalizeString(req.query.sortKey);
@@ -1086,14 +1096,14 @@ router.get(
       const andConditions = [];
 
       if (sku) {
-        filters.cod = { $regex: new RegExp(escapeRegex(sku), 'i') };
+        filters.cod = { $regex: fieldRegex(sku) };
       }
 
       if (nome) {
-        const nomeRegex = buildWildcardRegex(nome) || new RegExp(escapeRegex(nome), 'i');
+        const nomeRegex = buildWildcardRegex(nome) || fieldRegex(nome);
         const normalizedNome = normalizeForSearch(nome);
         const normalizedNomeRegex = normalizedNome
-          ? buildWildcardRegex(normalizedNome) || new RegExp(escapeRegex(normalizedNome), 'i')
+          ? buildWildcardRegex(normalizedNome) || fieldRegex(normalizedNome)
           : null;
 
         const nomeConditions = [];
@@ -1114,7 +1124,7 @@ router.get(
       }
 
       if (barcode) {
-        const safeBarcode = escapeRegex(barcode);
+        const safeBarcode = fieldRegex(barcode).source;
         andConditions.push({
           $or: [
             { codbarras: { $regex: new RegExp(safeBarcode, 'i') } },
@@ -1128,7 +1138,7 @@ router.get(
       }
 
       if (referencia) {
-        filters.referencia = { $regex: new RegExp(escapeRegex(referencia), 'i') };
+        filters.referencia = { $regex: fieldRegex(referencia) };
       }
 
       if (tipoProduto) {
@@ -1136,7 +1146,7 @@ router.get(
       }
 
       if (marca) {
-        filters.marca = { $regex: new RegExp(escapeRegex(marca), 'i') };
+        filters.marca = { $regex: fieldRegex(marca) };
       }
 
       if (categoria) {
@@ -1147,7 +1157,7 @@ router.get(
       }
 
       if (fornecedor) {
-        andConditions.push({ 'fornecedores.fornecedor': { $regex: new RegExp(escapeRegex(fornecedor), 'i') } });
+        andConditions.push({ 'fornecedores.fornecedor': { $regex: fieldRegex(fornecedor) } });
       }
 
       if (situacao === 'ativo') {
@@ -1157,11 +1167,11 @@ router.get(
       }
 
       if (columnFilters.sku) {
-        andConditions.push({ cod: { $regex: new RegExp(escapeRegex(columnFilters.sku), 'i') } });
+        andConditions.push({ cod: { $regex: fieldRegex(columnFilters.sku) } });
       }
 
       if (columnFilters.barcode) {
-        const barcodeRegex = new RegExp(escapeRegex(columnFilters.barcode), 'i');
+        const barcodeRegex = fieldRegex(columnFilters.barcode);
         andConditions.push({
           $or: [
             { codbarras: { $regex: barcodeRegex } },
@@ -1172,10 +1182,10 @@ router.get(
 
       if (columnFilters.nome) {
         const columnNomeRegex =
-          buildWildcardRegex(columnFilters.nome) || new RegExp(escapeRegex(columnFilters.nome), 'i');
+          buildWildcardRegex(columnFilters.nome) || fieldRegex(columnFilters.nome);
         const columnNormalizedNome = normalizeForSearch(columnFilters.nome);
         const columnNormalizedRegex = columnNormalizedNome
-          ? buildWildcardRegex(columnNormalizedNome) || new RegExp(escapeRegex(columnNormalizedNome), 'i')
+          ? buildWildcardRegex(columnNormalizedNome) || fieldRegex(columnNormalizedNome)
           : null;
 
         const columnConditions = [];
@@ -1194,52 +1204,49 @@ router.get(
       }
 
       if (columnFilters.marca) {
-        andConditions.push({ marca: { $regex: new RegExp(escapeRegex(columnFilters.marca), 'i') } });
+        andConditions.push({ marca: { $regex: fieldRegex(columnFilters.marca) } });
       }
 
       if (columnFilters.apresentacao) {
-        andConditions.push({ 'especificacoes.apresentacao': { $regex: new RegExp(escapeRegex(columnFilters.apresentacao), 'i') } });
+        andConditions.push({ 'especificacoes.apresentacao': { $regex: fieldRegex(columnFilters.apresentacao) } });
       }
 
-      const columnWeight = parseDecimalString(columnFilters.peso);
-      if (columnWeight !== null) {
-        andConditions.push({ peso: columnWeight });
-      }
+      addNumericColumnSearch(andConditions, 'peso', columnFilters.peso, useWildcard);
 
       if (columnFilters.iat) {
-        andConditions.push({ iat: { $regex: new RegExp(escapeRegex(columnFilters.iat), 'i') } });
+        andConditions.push({ iat: { $regex: fieldRegex(columnFilters.iat) } });
       }
 
       if (columnFilters.tipoProduto) {
-        andConditions.push({ tipoProduto: { $regex: new RegExp(escapeRegex(columnFilters.tipoProduto), 'i') } });
+        andConditions.push({ tipoProduto: { $regex: fieldRegex(columnFilters.tipoProduto) } });
       }
 
       if (columnFilters.categorias) {
-        andConditions.push({ categorias: { $elemMatch: { $regex: new RegExp(escapeRegex(columnFilters.categorias), 'i') } } });
+        andConditions.push({ categorias: { $elemMatch: { $regex: fieldRegex(columnFilters.categorias) } } });
       }
 
       if (columnFilters.idade) {
-        andConditions.push({ 'especificacoes.idade': { $regex: new RegExp(escapeRegex(columnFilters.idade), 'i') } });
+        andConditions.push({ 'especificacoes.idade': { $regex: fieldRegex(columnFilters.idade) } });
       }
 
       if (columnFilters.especie) {
-        andConditions.push({ 'especificacoes.pet': { $regex: new RegExp(escapeRegex(columnFilters.especie), 'i') } });
+        andConditions.push({ 'especificacoes.pet': { $regex: fieldRegex(columnFilters.especie) } });
       }
 
       if (columnFilters.porte) {
-        andConditions.push({ 'especificacoes.porteRaca': { $regex: new RegExp(escapeRegex(columnFilters.porte), 'i') } });
+        andConditions.push({ 'especificacoes.porteRaca': { $regex: fieldRegex(columnFilters.porte) } });
       }
 
       if (columnFilters.castrado) {
-        andConditions.push({ 'especificacoes.castracao': { $regex: new RegExp(escapeRegex(columnFilters.castrado), 'i') } });
+        andConditions.push({ 'especificacoes.castracao': { $regex: fieldRegex(columnFilters.castrado) } });
       }
 
       if (columnFilters.unidade) {
-        andConditions.push({ unidade: { $regex: new RegExp(escapeRegex(columnFilters.unidade), 'i') } });
+        andConditions.push({ unidade: { $regex: fieldRegex(columnFilters.unidade) } });
       }
 
       if (columnFilters.fornecedor) {
-        andConditions.push({ 'fornecedores.fornecedor': { $regex: new RegExp(escapeRegex(columnFilters.fornecedor), 'i') } });
+        andConditions.push({ 'fornecedores.fornecedor': { $regex: fieldRegex(columnFilters.fornecedor) } });
       }
 
       if (columnFilters.situacao) {
@@ -1251,20 +1258,11 @@ router.get(
         }
       }
 
-      const columnCost = parseDecimalString(columnFilters.custo);
-      if (columnCost !== null) {
-        andConditions.push({ custo: columnCost });
-      }
+      addNumericColumnSearch(andConditions, 'custo', columnFilters.custo, useWildcard);
 
-      const columnSale = parseDecimalString(columnFilters.venda);
-      if (columnSale !== null) {
-        andConditions.push({ venda: columnSale });
-      }
+      addNumericColumnSearch(andConditions, 'venda', columnFilters.venda, useWildcard);
 
-      const columnStock = parseDecimalString(columnFilters.stock);
-      if (columnStock !== null) {
-        andConditions.push({ stock: columnStock });
-      }
+      addNumericColumnSearch(andConditions, 'stock', columnFilters.stock, useWildcard);
 
       const minStock = parseNumber(estoqueMin);
       const maxStock = parseNumber(estoqueMax);
@@ -1461,7 +1459,7 @@ router.get(
               },
             });
           } else {
-            const markupRegex = escapeRegex(markupFilterRaw);
+            const markupRegex = fieldRegex(markupFilterRaw).source;
             pipeline.push({
               $match: {
                 $expr: {
@@ -1941,7 +1939,7 @@ router.put('/', requireAuth, authorizeRoles('admin', 'admin_master'), async (req
         validIds.forEach((objectId) => {
           const stringId = objectId.toString();
           if (!foundIds.has(stringId)) {
-            result.errors.push({ id: stringId, message: 'Produto não encontrado.' });
+            result.errors.push({ id: stringId, message: 'Produto nï¿½o encontrado.' });
           }
         });
       }

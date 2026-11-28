@@ -36,6 +36,7 @@ const {
 } = require('./services/whatsappAutomationWorker');
 const User = require('./models/User');
 const comprasDesktop = require('./routes/comprasDesktop');
+const retaguardaDesktop = require('./routes/retaguardaDesktop');
 const PdvDesktopHost = require('./models/PdvDesktopHost');
 const WhatsappIntegration = require('./models/WhatsappIntegration');
 const { startDesktopSyncChangeNotifier } = require('./services/desktopSyncChangeNotifier');
@@ -170,7 +171,9 @@ app.get('/readyz', (_req, res) => {
 });
 
 app.use('/api/compras-desktop', comprasDesktop.router);
+app.use('/api/retaguarda-desktop', retaguardaDesktop.router);
 app.use('/api', comprasDesktop.protectDesktopOperations);
+app.use('/api', retaguardaDesktop.protectRetaguardaOperations);
 app.use('/api/funcionarios', require('./routes/adminFuncionarios'));
 
 
