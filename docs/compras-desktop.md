@@ -7,3 +7,7 @@ O endpoint `GET /api/compras-desktop/identity` retorna identificador da empresa,
 Ao trocar o vínculo de uma estação, a API anterior registra quem autorizou a mudança, a origem, o destino e o horário. Depois de gravar a nova configuração no Windows, o aplicativo confirma a operação no registro de auditoria `comprasdesktopbindingchanges`.
 
 Antes de distribuir o instalador em uma loja, valide o endpoint de identidade em HTTPS, uma conta autorizada, o pareamento dos coletores usados no recebimento, uma entrada de NF-e em homologação e uma transferência com comprovação dos dois movimentos de estoque.
+
+## RH, Fiscal e Financeiro
+
+As rotas de vínculo também estão disponíveis sob `/api/rh-desktop`, `/api/fiscal-desktop` e `/api/financeiro-desktop`. Cada aplicativo deve identificar suas chamadas de negócio com o cabeçalho `X-EoBicho-Admin-Client` e o valor correspondente `rh`, `fiscal` ou `financeiro`. A API verifica o mesmo banco e ambiente e aplica as permissões da operação de origem. Essas rotas compartilham o vínculo e a auditoria da estação. As telas e integrações de negócio são desenvolvidas nos respectivos executáveis.

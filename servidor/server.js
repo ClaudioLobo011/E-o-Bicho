@@ -172,6 +172,9 @@ app.get('/readyz', (_req, res) => {
 
 app.use('/api/compras-desktop', comprasDesktop.router);
 app.use('/api/retaguarda-desktop', retaguardaDesktop.router);
+for (const desktopApp of comprasDesktop.futureApps) {
+  app.use(`/api/${desktopApp}-desktop`, comprasDesktop.router);
+}
 app.use('/api', comprasDesktop.protectDesktopOperations);
 app.use('/api', retaguardaDesktop.protectRetaguardaOperations);
 app.use('/api/funcionarios', require('./routes/adminFuncionarios'));

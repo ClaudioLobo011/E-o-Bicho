@@ -6,6 +6,8 @@ const requireAuth = require('../middlewares/requireAuth');
 const { DEFAULT_COMPANY, getCompany } = require('../../scripts/core/config');
 
 const router = express.Router();
+const futureApps = Object.freeze(['rh', 'fiscal', 'financeiro']);
+const desktopApps = new Set(['compras', 'retaguarda', ...futureApps]);
 const desktopRoles = new Set(['admin', 'admin_master']);
 const staffRoles = new Set([...desktopRoles, 'funcionario', 'franqueado', 'franqueador']);
 let verifiedDatabase = null;
@@ -93,9 +95,11 @@ router.post('/binding-change', requireCompany, requireDesktopAdmin, async (req, 
     return res.status(400).json({ message: 'Vínculo de origem ou destino inválido.' });
   }
   try {
+    const application = req.baseUrl.match(/^\/api\/([a-z]+)-desktop$/)?.[1];
+    if (!desktopApps.has(application)) return res.sendStatus(404);
     const result = await mongoose.connection.db.collection('comprasdesktopbindingchanges').insertOne({
       from, to, authorId: req.user.id, authorizedAt: new Date(), appliedAt: null,
-      application: req.baseUrl === '/api/retaguarda-desktop' ? 'retaguarda' : 'compras',
+      application,
     });
     return res.status(201).json({ changeId: String(result.insertedId) });
   } catch (error) {
@@ -117,8 +121,12 @@ router.post('/binding-change/:id/applied', requireCompany, requireDesktopAdmin, 
 });
 
 function protectDesktopOperations(req, res, next) {
-  if (req.get('X-EoBicho-Compras-Client') !== '1') return next();
+  const desktopClient = req.get('X-EoBicho-Admin-Client');
+  if (desktopClient && !futureApps.includes(desktopClient)) {
+    return res.status(400).json({ message: 'Aplicativo administrativo inválido.' });
+  }
+  if (!desktopClient && req.get('X-EoBicho-Compras-Client') !== '1') return next();
   return requireCompany(req, res, next);
 }
 
-module.exports = { router, checkDatabaseAccess, protectDesktopOperations, requireCompany };
+module.exports = { router, checkDatabaseAccess, protectDesktopOperations, requireCompany, futureApps };
