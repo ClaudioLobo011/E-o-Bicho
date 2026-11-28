@@ -11,6 +11,7 @@ const Product = require('../models/Product');
 const Deposit = require('../models/Deposit');
 const { applyProductImageUrls } = require('../utils/productImageUrl');
 const { verifyMercadoPagoPayment } = require('../services/mercadoPagoVerification');
+const { adjustProductStockForDeposit } = require('../utils/inventoryStock');
 
 const router = express.Router();
 
@@ -204,14 +205,14 @@ router.post('/web', requireAuth, async (req, res) => {
     const orderCode = buildOrderCode();
     const orderNumber = Date.now() + Math.floor(Math.random() * 1000);
 
-    const createOrderAndReserve = async () => {
-      const deposit = await Deposit.findOne({ empresa: store._id }).sort({ createdAt: 1 });
+    const createOrderAndReserve = async (session) => {
+      const deposit = await Deposit.findOne({ empresa: store._id }).sort({ createdAt: 1 }).session(session);
       if (!deposit) {
         const error = new Error('Nenhum deposito configurado para a loja.');
         error.statusCode = 409;
         throw error;
       }
-      const order = await WebOrder.create({
+      const [order] = await WebOrder.create([{
       number: orderNumber,
       code: orderCode,
       origin: 'ECOMMERCE',
@@ -256,11 +257,11 @@ router.post('/web', requireAuth, async (req, res) => {
           description: 'Pedido criado e pagamento confirmado.',
         },
       ],
-      });
+      }], { session });
       for (const item of cartSnapshot.items) {
         const quantity = Number(item?.quantity || 0);
         if (!item?.productId || !Number.isFinite(quantity) || quantity <= 0) continue;
-        const updated = await Product.updateOne(
+        const available = await Product.exists(
           {
             _id: item.productId,
             estoques: {
@@ -269,17 +270,19 @@ router.post('/web', requireAuth, async (req, res) => {
                 quantidade: { $gte: quantity },
               },
             },
-          },
-          {
-            $inc: { 'estoques.$.quantidade': -quantity },
-            $set: { updatedAt: new Date() },
           }
-        );
-        if (Number(updated?.modifiedCount || 0) !== 1) {
+        ).session(session);
+        if (!available) {
           const error = new Error(`Estoque insuficiente para o produto ${item.productId}.`);
           error.statusCode = 409;
           throw error;
         }
+        await adjustProductStockForDeposit({
+          productId: item.productId, depositId: deposit._id, quantity: -quantity, session,
+          movementContext: { companyId: store._id, sourceModule: 'ecommerce', sourceScreen: 'Pedidos online',
+            sourceAction: 'reserva_pagamento_confirmado', sourceType: 'web_order_reservation',
+            referenceDocument: order.code, userId: user?._id, metadata: { orderId: String(order._id) } },
+        });
       }
       return order;
     };

@@ -4,6 +4,8 @@ const sharp = require('sharp');
 const { getCompany } = require('../../scripts/core/config');
 
 const maxSource = 8 * 1024 * 1024;
+const supplierPhotoOrigins = new Set(['https://cdn.petbontrato.com.br', 'https://cdn.dlojavirtual.com',
+  'https://images.tcdn.com.br', 'https://www.terradospassaros.com', 'https://cdn.awsli.com.br']);
 function photoDescriptor(product) {
   if (!product || product.inativo) return null;
   const raw = product.imagens?.[0] || product.imagemPrincipal;
@@ -13,7 +15,8 @@ function photoDescriptor(product) {
   const cdn = process.env.R2_PUBLIC_BASE_URL || getCompany(process.env.SITE_EMPRESA || undefined).cdnUrl;
   if (!cdn) return null;
   const origin = new URL(cdn).origin;
-  if (url.origin !== origin || url.protocol !== 'https:' || url.username || url.password || /placeholder/i.test(url.pathname)) return null;
+  if ((url.origin !== origin && !supplierPhotoOrigins.has(url.origin)) || url.protocol !== 'https:'
+    || url.username || url.password || /placeholder/i.test(url.pathname)) return null;
   url.hash = '';
   return { url: url.href, revision: createHash('sha256').update('pdv-webp-v1:' + url.href).digest('hex') };
 }

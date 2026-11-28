@@ -726,7 +726,22 @@ router.post('/', requireAuth, authorizeRoles('admin', 'admin_master'), async (re
         while (attempts < 5 && !createdProduct) {
             try {
                 const product = new Product(productData);
-                createdProduct = await product.save();
+                const initialStocks = (product.estoques || []).filter(entry => Number(entry.quantidade) !== 0);
+                if (!initialStocks.length && !(Number(product.stock) || 0)) createdProduct = await product.save();
+                else createdProduct = await mongoose.connection.transaction(async session => {
+                    const saved = await new Product(productData).save({ session });
+                    const entries = initialStocks.length ? initialStocks : [{ quantidade: saved.stock, deposito: null }];
+                    for (const entry of entries) {
+                        await logInventoryMovement({
+                            session, productId: saved._id, productCode: saved.cod, productName: saved.nome,
+                            depositId: entry.deposito, previousStock: 0, quantityDelta: Number(entry.quantidade), currentStock: Number(entry.quantidade),
+                            unitCost: saved.custo, sourceModule: 'compras.estoque', sourceScreen: 'Cadastro de Produtos',
+                            sourceAction: 'cadastro_produto', sourceType: 'manual_product_initial_stock', referenceDocument: String(saved._id),
+                            userId: req.user?.id, userName: normalizeString(req.user?.nomeCompleto || req.user?.name || ''),
+                        });
+                    }
+                    return saved;
+                });
             } catch (error) {
                 if (!codProvided && error?.code === 11000 && error?.keyPattern?.cod) {
                     cod = await generateSequentialCod();
@@ -1970,13 +1985,14 @@ router.put('/:id', requireAuth, authorizeRoles('admin', 'admin_master'), async (
         updatePayload.searchTokenPrefixes = searchData.prefixes;
         // Evita reutilizar o mesmo timestamp em duas gravações no mesmo milissegundo.
         if (editFilter.updatedAt) updatePayload.updatedAt = new Date(Math.max(Date.now(), editFilter.updatedAt.getTime() + 1));
+        const saveProductEdit = async (session) => {
         const updatedProduct = await Product.findOneAndUpdate(
             editFilter,
             updatePayload,
-            { new: true, runValidators: true, ...(editFilter.updatedAt ? { timestamps: false } : {}) }
+            { new: true, runValidators: true, ...(session ? { session } : {}), ...(editFilter.updatedAt ? { timestamps: false } : {}) }
         );
         if (!updatedProduct) {
-            return res.status(409).json({ message: 'Este produto foi alterado desde que você o abriu. Suas alterações não foram gravadas. Recarregue e confira os dados atuais.' });
+            return null;
         }
 
         if (updatedProduct?._id) {
@@ -2011,6 +2027,7 @@ router.put('/:id', requireAuth, authorizeRoles('admin', 'admin_master'), async (
                 if (Math.abs(quantityDelta) <= 0.0000005) continue;
 
                 await logInventoryMovement({
+                    session,
                     movementDate: new Date(),
                     productId: updatedProduct._id,
                     productCode: updatedProduct.cod || '',
@@ -2044,6 +2061,7 @@ router.put('/:id', requireAuth, authorizeRoles('admin', 'admin_master'), async (
                 const quantityDelta = Math.round((currentStock - previousStock) * 1_000_000) / 1_000_000;
                 if (Math.abs(quantityDelta) > 0.0000005) {
                     await logInventoryMovement({
+                        session,
                         movementDate: new Date(),
                         productId: updatedProduct._id,
                         productCode: updatedProduct.cod || '',
@@ -2070,6 +2088,13 @@ router.put('/:id', requireAuth, authorizeRoles('admin', 'admin_master'), async (
             }
         }
 
+        return updatedProduct;
+        };
+        const editsStock = Object.hasOwn(updatePayload, 'estoques') || Object.hasOwn(updatePayload, 'stock');
+        const updatedProduct = editsStock ? await mongoose.connection.transaction(saveProductEdit) : await saveProductEdit();
+        if (!updatedProduct) {
+            return res.status(409).json({ message: 'Este produto foi alterado desde que você o abriu. Suas alterações não foram gravadas. Recarregue e confira os dados atuais.' });
+        }
         if (priceHistoryChanges.length > 0) {
             try {
                 const historyEntries = buildPriceHistoryEntries(updatedProduct);

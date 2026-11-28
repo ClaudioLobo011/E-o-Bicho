@@ -77,6 +77,7 @@ const logInventoryMovement = async (payload = {}) => {
     };
 
     if (!doc.product) {
+      if (payload.session?.inTransaction?.()) throw new Error('Movimentação de estoque sem produto identificado.');
       return null;
     }
 
@@ -85,6 +86,8 @@ const logInventoryMovement = async (payload = {}) => {
     return Array.isArray(created) ? created[0] : null;
   } catch (error) {
     console.error('Falha ao registrar histórico de movimentação de estoque:', error);
+    // A transactional stock operation must never commit without its audit row.
+    if (payload.session?.inTransaction?.()) throw error;
     return null;
   }
 };

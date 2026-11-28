@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Deposit = require('../models/Deposit');
 const { recordDesktopSyncDeletion } = require('../services/desktopSyncTombstones');
 const Product = require('../models/Product');
+const { logInventoryMovement } = require('../utils/inventoryMovementLogger');
 const Store = require('../models/Store');
 const requireAuth = require('../middlewares/requireAuth');
 const authorizeRoles = require('../middlewares/authorizeRoles');
@@ -337,7 +338,7 @@ router.post('/:id/zero-stock', requireAuth, authorizeRoles('admin', 'admin_maste
         const products = await Product.find({
             _id: { $in: uniqueProductIds },
             'estoques.deposito': depositId,
-        }, '_id nome codbarras estoques stock').lean();
+        }, '_id cod nome codbarras custo estoques stock updatedAt').lean();
 
         if (!products.length) {
             return res.json({ updated: 0, affectedProducts: [] });
@@ -345,6 +346,7 @@ router.post('/:id/zero-stock', requireAuth, authorizeRoles('admin', 'admin_maste
 
         const bulkOperations = [];
         const affectedProducts = [];
+        const movementRows = [];
 
         products.forEach((product) => {
             if (!Array.isArray(product?.estoques)) {
@@ -393,7 +395,7 @@ router.post('/:id/zero-stock', requireAuth, authorizeRoles('admin', 'admin_maste
 
             bulkOperations.push({
                 updateOne: {
-                    filter: { _id: product._id },
+                    filter: { _id: product._id, updatedAt: product.updatedAt },
                     update: {
                         $set: {
                             estoques: updatedStocks,
@@ -408,13 +410,29 @@ router.post('/:id/zero-stock', requireAuth, authorizeRoles('admin', 'admin_maste
                 nome: product.nome,
                 codbarras: product.codbarras,
             });
+            const previous = product.estoques.filter(entry => String(entry?.deposito) === id);
+            if (previous.length !== 1) throw new Error('Depósito duplicado no cadastro do produto. Revise o estoque antes de zerar.');
+            const previousStock = Number(previous[0].quantidade) || 0;
+            if (previousStock) movementRows.push({
+                productId: product._id, productCode: product.cod, productName: product.nome,
+                depositId, companyId: deposit.empresa, previousStock, quantityDelta: -previousStock, currentStock: 0,
+                unitCost: product.custo, operation: 'ajuste', sourceModule: 'estoque', sourceScreen: 'Zerar depósito',
+                sourceAction: 'zerar_saldo', sourceType: 'deposit_stock_reset', referenceDocument: id,
+                userId: req.user?.id, userName: req.user?.nomeCompleto || req.user?.name,
+            });
         });
 
         if (!bulkOperations.length) {
             return res.json({ updated: 0, affectedProducts: [] });
         }
 
-        await Product.bulkWrite(bulkOperations, { ordered: false });
+        await mongoose.connection.transaction(async session => {
+            const result = await Product.bulkWrite(bulkOperations, { ordered: true, session });
+            if (result.matchedCount !== bulkOperations.length) {
+                throw Object.assign(new Error('O saldo mudou durante a conferência. Recarregue e tente novamente.'), { statusCode: 409 });
+            }
+            for (const row of movementRows) await logInventoryMovement({ ...row, session });
+        });
 
         res.json({
             updated: bulkOperations.length,
@@ -422,6 +440,7 @@ router.post('/:id/zero-stock', requireAuth, authorizeRoles('admin', 'admin_maste
         });
     } catch (error) {
         console.error('Erro ao zerar estoque do depósito:', error);
+        if (error.statusCode === 409) return res.status(409).json({ message: error.message });
         res.status(500).json({ message: 'Erro ao zerar o estoque selecionado.' });
     }
 });

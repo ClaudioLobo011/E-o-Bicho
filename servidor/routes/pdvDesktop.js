@@ -266,7 +266,7 @@ function productForDesktop(product, pdv, empresaId, fiscalRules = new Map()) {
     descricao: product.descricao || '',
     venda: Number(product.venda || 0),
     unidade: product.unidade || '',
-    stock: Number(depositStock?.quantidade ?? product.stock ?? 0),
+    stock: Number(depositId ? (depositStock?.quantidade ?? 0) : (product.stock ?? 0)),
     inativo: Boolean(product.inativo),
     precoClube: product.precoClube ?? null,
     promocao: product.promocao || {},
@@ -1726,9 +1726,13 @@ router.get('/catalog/products', authenticateHost, async (req, res) => {
   const pdv = await Pdv.findById(host.pdv).select('empresa configuracoesEstoque desktop tipoUso').lean();
   if (!pdv || pdv.desktop?.status === 'suspenso') return res.status(409).json({ message: 'PDV não disponível.' });
   const limit = Math.min(Math.max(Number(req.query?.limit || 500), 50), 1000);
+  const ids = req.query?.ids === undefined ? null : [...new Set(String(req.query.ids).split(','))];
+  if (ids && (req.query?.cursor || ids.length > 50 || ids.some(id => !/^[a-f0-9]{24}$/i.test(id)))) {
+    return res.status(400).json({ message: 'Identificadores de produtos inválidos.' });
+  }
   const cursor = decodeCursor(req.query?.cursor);
   if (req.query?.cursor && !cursor) return res.status(400).json({ message: 'Cursor de produtos inválido.' });
-  const query = cursor
+  const query = ids ? { _id: { $in: ids } } : cursor
     ? { $or: [{ updatedAt: { $gt: cursor.updatedAt } }, { updatedAt: cursor.updatedAt, _id: { $gt: cursor.id } }] }
     : {};
   const [documents, rules] = await Promise.all([Product.find(query)
@@ -1743,6 +1747,7 @@ router.get('/catalog/products', authenticateHost, async (req, res) => {
   const fiscalRules = new Map(rules.map((rule) => [String(rule.code), rule.fiscal || {}]));
   return res.json({
     products: page.map((product) => productForDesktop(product, pdv, empresaId, fiscalRules)),
+    ...(ids ? { targeted: true } : {}),
     nextCursor: hasMore && last ? encodeCursor({ id: String(last._id), updatedAt: last.updatedAt }) : null,
     syncCursor: last
       ? encodeCursor({ id: String(last._id), updatedAt: last.updatedAt })

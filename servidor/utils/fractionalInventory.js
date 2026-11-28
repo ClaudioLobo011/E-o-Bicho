@@ -1,15 +1,17 @@
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const { calculateKitDepositBalances } = require('./fractionalKitBalance');
+const { logInventoryMovement } = require('./inventoryMovementLogger');
 
 const recalculateFractionalStockForProduct = async (productId, { session } = {}) => {
     if (!productId) {
         return null;
     }
+    if (!session) return mongoose.connection.transaction(next => recalculateFractionalStockForProduct(productId, { session: next }));
 
     try {
         const product = await Product.findById(productId)
-            .select('fracionado unidade custo')
+            .select('fracionado unidade custo estoques cod nome')
             .populate('fracionado.itens.produto')
             .lean({ autopopulate: false })
             .session(session);
@@ -210,6 +212,20 @@ const recalculateFractionalStockForProduct = async (productId, { session } = {})
             { $set: updateDocument },
             { session }
         );
+        // Derived balances are audited but have no physical value movement:
+        // the components already own the financial inventory entries.
+        const before = new Map((product.estoques || []).map(row => [String(row.deposito?._id || row.deposito), Number(row.quantidade) || 0]));
+        const after = new Map(updateDocument.estoques.map(row => [String(row.deposito), Number(row.quantidade) || 0]));
+        for (const depositId of new Set([...before.keys(), ...after.keys()])) {
+            const previousStock = before.get(depositId) || 0;
+            const currentStock = after.get(depositId) || 0;
+            const quantityDelta = Math.round((currentStock - previousStock) * 1e6) / 1e6;
+            if (!quantityDelta || !mongoose.isValidObjectId(depositId)) continue;
+            await logInventoryMovement({ session, productId, productCode: product.cod, productName: product.nome, depositId,
+                previousStock, currentStock, quantityDelta, operation: 'ajuste', unitCost: 0, totalValueDelta: 0,
+                sourceModule: 'estoque', sourceScreen: 'Fracionamento', sourceAction: 'recalcular_saldo',
+                sourceType: 'fractional_derived_stock', metadata: { derived: true } });
+        }
 
         if (missingChildren.length) {
             console.warn(

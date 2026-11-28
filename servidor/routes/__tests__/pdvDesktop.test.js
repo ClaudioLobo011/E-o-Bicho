@@ -87,7 +87,12 @@ test.describe('integração do PDV Desktop', () => {
     const catalog = await request.get('/desktop/catalog/products?limit=50').set(headers);
     assert.equal(catalog.status, 200, catalog.text);
     assert.equal(catalog.body.products.length, 1);
-    assert.equal(catalog.body.products[0].stock, 4.5);
+    // A global stock without a row in this PDV's deposit is not available here.
+    assert.equal(catalog.body.products[0].stock, 0);
+    const targeted = await request.get('/desktop/catalog/products?ids=' + catalog.body.products[0].id).set(headers);
+    assert.equal(targeted.status, 200, targeted.text);
+    assert.equal(targeted.body.targeted, true);
+    assert.deepEqual(targeted.body.products, catalog.body.products);
     assert.ok(catalog.body.syncCursor);
     const incrementalCatalog = await request.get(`/desktop/catalog/products?limit=50&cursor=${encodeURIComponent(catalog.body.syncCursor)}`).set(headers);
     assert.equal(incrementalCatalog.status, 200, incrementalCatalog.text);
