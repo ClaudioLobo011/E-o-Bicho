@@ -8,6 +8,7 @@ const mongoose = require('mongoose');
 const Store = require('../models/Store');
 const UserGroup = require('../models/UserGroup');
 const { hasAdminMasterGlobalAccess } = require('../utils/adminMasterMode');
+const desktopCredentials = require('../utils/desktopCredentials');
 const {
   ensureScopedSequenceAtLeast,
   nextScopedSequence,
@@ -447,6 +448,34 @@ function canChangeRole(actorRole, targetRole, desiredRole) {
   return actorRank > desiredRank;
 }
 
+async function desktopLoginFields(req, target) {
+  const entry = req.body.desktopLogin;
+  if (entry === undefined) return {};
+  const role = req.user.originalRole || req.user.role;
+  if (req.get('X-EoBicho-Admin-Client') !== 'rh' || !['admin', 'admin_master'].includes(role)
+      || target?.masterIdentity || (target && !canChangeRole(role, target.role, target.role))) {
+    return { status: 403, message: 'Seu acesso não permite definir credenciais de executável para este funcionário.' };
+  }
+  if (target) {
+    const access = await resolveUserStoreAccess(req, req.user.id);
+    const stores = [target.empresaPrincipal, target.empresaContratual, ...target.empresas || []].map(normalizeStoreId);
+    if (!access.allowAllStores && !stores.some(store => access.allowedStoreIds.includes(store))) {
+      return { status: 403, message: 'Funcionário fora das empresas autorizadas.' };
+    }
+  }
+  const login = desktopCredentials.username(entry?.username);
+  if (!login || !desktopCredentials.validPin(entry?.pin)) {
+    return { status: 400, message: 'Informe um nome de usuário válido e uma senha com exatamente seis dígitos.' };
+  }
+  return { fields: desktopCredentials.credentialFields(login, entry.pin) };
+}
+
+function desktopLoginConflict(error, res) {
+  if (error.code !== 11000 || !error.keyPattern?.desktopUsernameKey) return false;
+  res.status(409).json({ message: 'Este usuário dos executáveis já está em uso nesta empresa.' });
+  return true;
+}
+
 // ================== ROTAS ==================
 
 // LISTAR quadro (inclui admin_master, admin e funcionário) com ordenação
@@ -620,7 +649,12 @@ router.get('/:id', authMiddleware, requireAdmin, async (req, res) => {
     if (!u || !STAFF_ROLES.includes(u.role)) {
       return res.status(404).json({ message: 'Funcionário não encontrado.' });
     }
-    res.json(userToDTO(u));
+    const payload = userToDTO(u);
+    if (req.get('X-EoBicho-Admin-Client') === 'rh' && ['admin', 'admin_master'].includes(req.user.originalRole)) {
+      const login = await User.findById(u._id).select('+desktopUsername').lean();
+      payload.desktopUsername = login?.desktopUsername || '';
+    }
+    res.json(payload);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Erro ao buscar funcionário.' });
@@ -650,6 +684,9 @@ router.post('/', authMiddleware, requireAdmin, async (req, res) => {
     const conta = (tipoConta === 'pessoa_juridica') ? 'pessoa_juridica' : 'pessoa_fisica';
 
     const doc = { tipoConta: conta, email, senha: hash, celular, role: cargo };
+    const desktopLogin = await desktopLoginFields(req);
+    if (desktopLogin.status) return res.status(desktopLogin.status).json({ message: desktopLogin.message });
+    Object.assign(doc, desktopLogin.fields);
     if (telefone) doc.telefone = telefone;
     if (conta === 'pessoa_juridica') {
       doc.nomeContato = (nomeContato || nome || '').trim();
@@ -856,6 +893,7 @@ router.post('/', authMiddleware, requireAdmin, async (req, res) => {
     const novo = await User.create(doc);
     res.status(201).json({ message: 'Funcionário criado com sucesso.', id: novo._id });
   } catch (err) {
+    if (desktopLoginConflict(err, res)) return;
     console.error(err);
     res.status(500).json({ message: 'Erro ao criar funcionário.' });
   }
@@ -866,10 +904,13 @@ router.put('/:id', authMiddleware, requireAdmin, async (req, res) => {
   try {
     const { nome, nomeCompleto, nomeContato, razaoSocial, email, senha, role, tipoConta, celular, telefone, grupos } = req.body;
 
-    const target = await User.findById(req.params.id, 'role');
+    const target = await User.findById(req.params.id).select('role masterIdentity empresaPrincipal empresaContratual empresas').lean();
     if (!target) return res.status(404).json({ message: 'Funcionário não encontrado.' });
 
     const update = {};
+    const desktopLogin = await desktopLoginFields(req, target);
+    if (desktopLogin.status) return res.status(desktopLogin.status).json({ message: desktopLogin.message });
+    Object.assign(update, desktopLogin.fields);
     if (email) update.email = email;
     if (celular) update.celular = celular;
     if (typeof telefone !== 'undefined') update.telefone = telefone || '';
@@ -1092,11 +1133,16 @@ router.put('/:id', authMiddleware, requireAdmin, async (req, res) => {
     const updated = await User.findByIdAndUpdate(
       req.params.id,
       update,
-      { new: true, runValidators: true, fields: 'nomeCompleto nomeContato razaoSocial email role tipoConta celular telefone cpf cnpj grupos empresas empresaContratual userGroup genero dataNascimento racaCor deficiencia estadoCivil rgEmissao rgNumero rgOrgaoExpedidor situacao criadoEm dataCadastro periodoExperienciaInicio periodoExperienciaFim dataAdmissao diasProrrogacaoExperiencia exameMedico dataDemissao cargoCarteira habilitacaoNumero habilitacaoCategoria habilitacaoOrgaoEmissor habilitacaoValidade nomeMae nascimentoMae nomeConjuge formaPagamento tipoContrato salarioContratual horasSemanais horasMensais passagensPorDia valorPassagem banco tipoContaBancaria agencia conta tipoChavePix chavePix cursos horarios' }
+      { new: true, runValidators: true, fields: 'nomeCompleto nomeContato razaoSocial email role tipoConta celular telefone cpf cnpj grupos empresas empresaContratual userGroup genero dataNascimento racaCor deficiencia estadoCivil rgEmissao rgNumero rgOrgaoExpedidor situacao criadoEm dataCadastro periodoExperienciaInicio periodoExperienciaFim dataAdmissao diasProrrogacaoExperiencia exameMedico dataDemissao cargoCarteira habilitacaoNumero habilitacaoCategoria habilitacaoOrgaoEmissor habilitacaoValidade nomeMae nascimentoMae nomeConjuge formaPagamento tipoContrato salarioContratual horasSemanais horasMensais passagensPorDia valorPassagem banco tipoContaBancaria agencia conta tipoChavePix chavePix cursos horarios codigoCliente' }
     ).populate('userGroup', 'nome codigo comissaoPercent').populate('empresaContratual', 'nome razaoSocial nomeFantasia').lean();
 
-    res.json({ message: 'Funcionário atualizado com sucesso.', funcionario: userToDTO(updated) });
+    res.json({
+      message: 'Funcionário atualizado com sucesso.',
+      funcionario: { ...userToDTO(updated), codigo: parseCodigoCliente(updated.codigoCliente), codigoCliente: parseCodigoCliente(updated.codigoCliente),
+        ...(desktopLogin.fields ? { desktopUsername: desktopLogin.fields.desktopUsername } : {}) },
+    });
   } catch (err) {
+    if (desktopLoginConflict(err, res)) return;
     console.error(err);
     res.status(500).json({ message: 'Erro ao atualizar funcionário.' });
   }

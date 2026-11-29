@@ -41,6 +41,7 @@ const createDesktopSyncV2Router = require('./pdvDesktopSyncV2');
 const { reserveScopedSequence, pdvSaleSequenceKey, pdvBudgetSequenceKey } = require('../utils/sequences');
 const { canonicalSaleCodeIdentifier, historicalPdvSequence } = require('../utils/pdvCodeSequences');
 const { getPdvNfseConfiguration } = require('../utils/nfseEnvironment');
+const desktopCredentials = require('../utils/desktopCredentials');
 
 const router = express.Router();
 require('../services/desktopPetHistory').registerPetHistory(router, authenticateHost);
@@ -1620,15 +1621,25 @@ router.post('/heartbeat', authenticateHost, async (req, res) => {
 router.post('/operator-login', authenticateHost, async (req, res) => {
   const identifier = clean(req.body?.identifier);
   const password = String(req.body?.password || '');
-  const query = desktopOperatorIdentifierQuery(identifier);
-  if (!query || !password) return res.status(400).json({ message: 'Informe usuário e senha.' });
+  if (!identifier || !password) return res.status(400).json({ message: 'Informe usuário e senha.' });
 
-  const user = await User.findOne(query).select('_id email senha role grupos nomeCompleto nomeContato razaoSocial cpf cnpj empresaPrincipal empresaContratual empresas situacao dataDemissao').lean();
-  if (!user || !(await bcrypt.compare(password, user.senha))) return res.status(400).json({ message: 'Usuário ou senha inválidos.' });
+  const pinLogin = req.body?.desktop === true && desktopCredentials.validPin(password) && desktopCredentials.username(identifier);
+  let user;
+  if (pinLogin) {
+    const result = await desktopCredentials.authenticate(identifier, password, 'pdv:' + req.desktopHost._id);
+    if (result.limited) return res.status(429).json({ message: 'Muitas tentativas. Aguarde e tente novamente.' });
+    user = result.user;
+  } else {
+    user = await User.findOne(desktopOperatorIdentifierQuery(identifier))
+      .select('_id email senha role grupos nomeCompleto nomeContato razaoSocial cpf cnpj empresaPrincipal empresaContratual empresas situacao dataDemissao').lean();
+    if (user && !await bcrypt.compare(password, user.senha)) user = null;
+  }
+  if (!user) return res.status(400).json({ message: 'Usuário ou senha inválidos.' });
   if (!desktopOperatorIsActive(user)) return res.status(403).json({ message: 'Funcionário bloqueado, desligado ou sem acesso ao PDV.' });
   if (!desktopOperatorCanAccessCompany(user, req.desktopHost.empresa)) return res.status(403).json({ message: 'Este funcionário não possui acesso à empresa deste PDV.' });
 
   return res.json({
+    ...(pinLogin ? { desktopPin: true } : {}),
     operator: {
       id: String(user._id),
       name: userName(user),

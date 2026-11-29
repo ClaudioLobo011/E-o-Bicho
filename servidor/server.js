@@ -170,6 +170,7 @@ app.get('/readyz', (_req, res) => {
   });
 });
 
+app.use(comprasDesktop.desktopSession);
 app.use('/api/compras-desktop', comprasDesktop.router);
 app.use('/api/retaguarda-desktop', retaguardaDesktop.router);
 for (const desktopApp of comprasDesktop.futureApps) {

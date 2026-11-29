@@ -2,8 +2,10 @@
 
 const express = require('express');
 const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
 const requireAuth = require('../middlewares/requireAuth');
 const { DEFAULT_COMPANY, getCompany } = require('../../scripts/core/config');
+const credentials = require('../utils/desktopCredentials');
 
 const router = express.Router();
 const futureApps = Object.freeze(['rh', 'fiscal', 'financeiro']);
@@ -22,10 +24,42 @@ async function checkDatabaseAccess() {
     const status = await connection.getClient().db('admin').command({ connectionStatus: 1 });
     const roles = status.authInfo?.authenticatedUserRoles;
     if (roles?.length !== 1 || roles[0].role !== 'readWrite' || roles[0].db !== expected) return false;
+    await credentials.ensureIndexes();
     verifiedDatabase = expected;
     return true;
   } catch {
     return false;
+  }
+}
+
+const sessionPaths = {
+  compras: /^\/api\/(?:admin\/(?:screen-security|products\/bulk)|stores|accounting-accounts|suppliers|transfers|deposits|inventory-adjustments|inventory-movement-logs|products|categories|receiving|purchase\/nfe\/drafts|bank-accounts|fiscal\/(?:cfop|rules|default-rules))(?:\/|$)/,
+  retaguarda: /^\/api\/(?:stores|pdvs|products|categories|promocoes|banners|vehicles|delivery-zones|admin\/(?:screen-security|products\/bulk|produtos\/imagens|servicos|downloads)|func\/(?:clientes|pets)|orders\/web|integrations\/(?:external|whatsapp)|jobs\/import-products|retaguarda-desktop\/(?:orders|campaigns|support)|desktop\/pdvs|fiscal\/default-rules|bank-accounts|accounting-accounts|deposits|suppliers|printers)(?:\/|$)/,
+  rh: /^\/api\/(?:stores|admin\/(?:screen-security|funcionarios|grupos-usuarios|comissoes-profissionais|comissoes\/fechamentos)|addresses|func\/comissoes)(?:\/|$)/,
+};
+
+async function desktopSession(req, res, next) {
+  const client = req.get('X-EoBicho-Desktop-App');
+  if (!client) return next();
+  const identity = currentIdentity();
+  const pathname = req.path;
+  const access = pathname === '/api/' + client + '-desktop/access';
+  if (!desktopApps.has(client) || clientBinding(req, identity) !== 200
+      || (!access && pathname !== '/api/auth/check' && !sessionPaths[client]?.test(pathname))) {
+    return res.status(403).json({ message: 'Operação indisponível para esta sessão do executável.' });
+  }
+  if (client === 'rh' && /\/comissoes\/fechamentos(?:\/|$)/.test(pathname) && !['GET', 'HEAD'].includes(req.method)) {
+    return res.status(403).json({ message: 'Fechamentos disponíveis somente para consulta no RH.' });
+  }
+  try {
+    const token = (req.get('Authorization') || '').replace(/^Bearer /i, '');
+    const claims = await credentials.verify(token, client, identity.companyId + ':' + identity.environment);
+    // Existing route middleware receives an internal token that is never returned to the caller.
+    req.headers.authorization = 'Bearer ' + jwt.sign({ id: claims.id }, process.env.JWT_SECRET, { expiresIn: '30s' });
+    req.desktopPinSession = true;
+    return next();
+  } catch {
+    return res.status(401).json({ message: 'Entre novamente no executável.' });
   }
 }
 
@@ -47,12 +81,15 @@ function requireDesktopAdmin(req, res, next) {
   return next();
 }
 
+function clientBinding(req, identity) {
+  if (!identity.ready) return 503;
+  return req.get('X-EoBicho-Company') === identity.companyId && req.get('X-EoBicho-Environment') === identity.environment ? 200 : 409;
+}
+
 function requireCompany(req, res, next) {
-  const identity = currentIdentity();
-  if (!identity.ready) return res.status(503).json({ message: 'O banco da empresa ainda não foi validado.' });
-  if (req.get('X-EoBicho-Company') !== identity.companyId || req.get('X-EoBicho-Environment') !== identity.environment) {
-    return res.status(409).json({ message: 'A estação está vinculada a outra empresa ou ambiente.' });
-  }
+  const status = clientBinding(req, currentIdentity());
+  if (status === 503) return res.status(status).json({ message: 'O banco da empresa ainda não foi validado.' });
+  if (status === 409) return res.status(status).json({ message: 'A estação está vinculada a outra empresa ou ambiente.' });
   return requireAuth(req, res, () => {
     if (!staffRoles.has(req.user.originalRole)) {
       return res.status(403).json({ message: 'O aplicativo requer uma conta de colaborador desta empresa.' });
@@ -84,8 +121,28 @@ router.get('/identity', (_req, res) => {
 });
 
 router.get('/access', requireCompany, (req, res) => res.json({
-  ok: true, canChangeBinding: desktopRoles.has(req.user.originalRole),
+  ok: true, canChangeBinding: !req.desktopPinSession && desktopRoles.has(req.user.originalRole),
 }));
+
+router.post('/login', async (req, res, next) => {
+  const identity = currentIdentity();
+  const status = clientBinding(req, identity);
+  const client = req.baseUrl.match(/^\/api\/([a-z]+)-desktop$/)?.[1];
+  if (status !== 200) return res.status(status).json({ message: 'Vínculo da estação indisponível ou incorreto.' });
+  if (!desktopApps.has(client)) return res.sendStatus(404);
+  try {
+    const result = await credentials.authenticate(req.body?.username, req.body?.pin, req.ip);
+    if (result.limited) return res.status(429).json({ message: 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.' });
+    const user = result.user;
+    if (!user) return res.status(401).json({ message: 'Usuário ou senha inválidos.' });
+    return res.json({
+      token: credentials.sign(user, client, identity.companyId + ':' + identity.environment),
+      user: { id: user._id, nome: user.nomeCompleto || user.nomeContato || user.razaoSocial, email: user.email, role: user.role },
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
 
 router.post('/binding-change', requireCompany, requireDesktopAdmin, async (req, res, next) => {
   const from = auditBinding(req.body?.from);
@@ -129,4 +186,4 @@ function protectDesktopOperations(req, res, next) {
   return requireCompany(req, res, next);
 }
 
-module.exports = { router, checkDatabaseAccess, protectDesktopOperations, requireCompany, futureApps };
+module.exports = { router, checkDatabaseAccess, desktopSession, protectDesktopOperations, requireCompany, futureApps };

@@ -37,6 +37,9 @@ const userSchema = new Schema({
 
   // Dados adicionais comuns a todos os clientes
   codigoCliente: { type: Number, unique: true, sparse: true, min: 1 },
+  desktopUsername: { type: String, select: false },
+  desktopUsernameKey: { type: String, select: false, unique: true, sparse: true },
+  desktopPinHash: { type: String, select: false },
   codigoAntigo: { type: String, trim: true },
   apelido: { type: String, trim: true },
   pais: { type: String, trim: true, default: 'Brasil' },
