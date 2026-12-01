@@ -9,7 +9,7 @@ const desktop = require('./comprasDesktop');
 
 const router = express.Router();
 const employeeApp = 'eobicho-funcionarios-v1.0.1.apk';
-const installer = 'https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.2/E-o-Bicho-1.0.2-Instalador.exe';
+const installer = 'https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.3/E-o-Bicho-1.0.3-Instalador.exe';
 const idFormat = /^[a-f0-9]{24}$/i;
 
 router.use(desktop.router);
