@@ -71,7 +71,7 @@ function currentIdentity() {
     && mongoose.connection.readyState === 1
     && mongoose.connection.db?.databaseName === company.database
     && verifiedDatabase === company.database;
-  return { companyId, name: company.name, environment, ready };
+  return { companyId, name: company.name, environment, ready, logoDataUrl: require('../services/desktopBranding').companyLogo(company) };
 }
 
 function requireDesktopAdmin(req, res, next) {
