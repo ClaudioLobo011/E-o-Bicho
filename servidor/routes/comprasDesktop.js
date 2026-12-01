@@ -48,8 +48,9 @@ async function desktopSession(req, res, next) {
       || (!access && pathname !== '/api/auth/check' && !sessionPaths[client]?.test(pathname))) {
     return res.status(403).json({ message: 'Operação indisponível para esta sessão do executável.' });
   }
-  if (client === 'rh' && /\/comissoes\/fechamentos(?:\/|$)/.test(pathname) && !['GET', 'HEAD'].includes(req.method)) {
-    return res.status(403).json({ message: 'Fechamentos disponíveis somente para consulta no RH.' });
+  if (client === 'rh' && /\/comissoes\/fechamentos(?:\/|$)/.test(pathname) && !['GET', 'HEAD'].includes(req.method)
+      && !(req.method === 'POST' && pathname === '/api/admin/comissoes/fechamentos')) {
+    return res.status(403).json({ message: 'Esta operação de fechamento não está disponível no RH.' });
   }
   try {
     const token = (req.get('Authorization') || '').replace(/^Bearer /i, '');
