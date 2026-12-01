@@ -1,10 +1,12 @@
-version: 1.0.23
+version: 1.0.25
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.23/E-o-Bicho-ficha-clinica-1.0.23-Atualizacao.exe
-    sha512: nII4Fh84XJKIUu7WwaflRrl1XcjL7QDaU1MS7MHykmUdRs2sEAIlqjOScCOsxYkxQAd9AesBhLcz85ibkIspdg==
-    size: 101273737
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.25/E-o-Bicho-ficha-clinica-1.0.25-Atualizacao.exe
+    sha512: >-
+      FRn+zD6U+nsqj8SleRL9AouBOKB6lWd3spy3JyB9fYme9UtSTbNG4W8GrBI8KR8RNW/uQAB8YaGKuopjDPPtzQ==
+    size: 101278024
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.23/E-o-Bicho-ficha-clinica-1.0.23-Atualizacao.exe
-sha512: nII4Fh84XJKIUu7WwaflRrl1XcjL7QDaU1MS7MHykmUdRs2sEAIlqjOScCOsxYkxQAd9AesBhLcz85ibkIspdg==
-releaseDate: '2026-11-25T19:33:39.447Z'
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.25/E-o-Bicho-ficha-clinica-1.0.25-Atualizacao.exe
+sha512: >-
+  FRn+zD6U+nsqj8SleRL9AouBOKB6lWd3spy3JyB9fYme9UtSTbNG4W8GrBI8KR8RNW/uQAB8YaGKuopjDPPtzQ==
+releaseDate: '2026-12-01T08:17:22.209Z'
