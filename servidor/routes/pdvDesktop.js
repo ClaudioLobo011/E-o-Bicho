@@ -2203,6 +2203,13 @@ router.get('/transfers', authenticateHost, async (req, res) => {
   });
 });
 
+router.post('/events/receipts', authenticateHost, async (req,res,next) => {
+  try {
+    const {processedReceipts}=require('../services/desktopProcessedReceipts');
+    return res.json({receipts:await processedReceipts(PdvDesktopEvent,req.desktopHost,req.body?.eventIds)});
+  } catch(error) { return next(error); }
+});
+
 router.get('/reconciliation', authenticateHost, async (req, res) => {
   const summary = await PdvDesktopEvent.aggregate([
     { $match: { pdv: req.desktopHost.pdv, status: 'processed' } },
