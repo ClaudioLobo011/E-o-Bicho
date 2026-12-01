@@ -723,8 +723,7 @@ function validatePaidDesktopAppointmentChanges(appointment, values, occurrenceKe
     || values.itens.some((item, index) => {
       const original = currentItems[index] || {};
       return String(original.servico || '') !== String(item.servico || '')
-        || Number(original.valor || 0) !== Number(item.valor || 0)
-        || clean(original.observacao) !== clean(item.observacao);
+        || Number(original.valor || 0) !== Number(item.valor || 0);
     })
     || values.clinicalProducts.some((item, index) => {
       const original = currentProducts[index] || {};
