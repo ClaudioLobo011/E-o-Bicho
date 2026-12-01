@@ -1,12 +1,12 @@
-version: 1.0.26
+version: 1.0.27
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.26/E-o-Bicho-ficha-clinica-1.0.26-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.27/E-o-Bicho-ficha-clinica-1.0.27-Atualizacao.exe
     sha512: >-
-      4XRK/+anekGhBEWL0clFlkIf00M42R0t3t8GnkfYU/ZJIcTKIF5YHbJoekUQb3pMTZV96R+uJP8mYsFI570ROg==
-    size: 101277873
+      fzm5FRlmhetyFkqhAukHTYLaTVYKGc2h9AGUsr29GWMigmmypmzHjuQ3bXXljUfwQzYQclvYIDvxt08SEllC9g==
+    size: 101278128
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.26/E-o-Bicho-ficha-clinica-1.0.26-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.27/E-o-Bicho-ficha-clinica-1.0.27-Atualizacao.exe
 sha512: >-
-  4XRK/+anekGhBEWL0clFlkIf00M42R0t3t8GnkfYU/ZJIcTKIF5YHbJoekUQb3pMTZV96R+uJP8mYsFI570ROg==
-releaseDate: '2026-12-01T12:19:13.989Z'
+  fzm5FRlmhetyFkqhAukHTYLaTVYKGc2h9AGUsr29GWMigmmypmzHjuQ3bXXljUfwQzYQclvYIDvxt08SEllC9g==
+releaseDate: '2026-12-01T12:50:40.211Z'
