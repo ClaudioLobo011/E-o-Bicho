@@ -1,0 +1,12 @@
+version: 1.0.4
+files:
+  - url: >-
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/retaguarda-1.0.4/E-o-Bicho-retaguarda-1.0.4-Atualizacao.exe
+    sha512: >-
+      6SgD3uydbpD+Szwo6kyjyAA63Q6qjFu8XE/um72rpkycndRY2MfIC/i+v3OvaSkWP07iJyaxzp2vHFY8LmgCZg==
+    size: 104017224
+path: >-
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/retaguarda-1.0.4/E-o-Bicho-retaguarda-1.0.4-Atualizacao.exe
+sha512: >-
+  6SgD3uydbpD+Szwo6kyjyAA63Q6qjFu8XE/um72rpkycndRY2MfIC/i+v3OvaSkWP07iJyaxzp2vHFY8LmgCZg==
+releaseDate: '2026-12-01T08:18:30.472Z'
