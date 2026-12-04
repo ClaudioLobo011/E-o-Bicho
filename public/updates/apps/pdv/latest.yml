@@ -1,12 +1,12 @@
-version: 1.0.20
+version: 1.0.21
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.20/E-o-Bicho-pdv-1.0.20-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.21/E-o-Bicho-pdv-1.0.21-Atualizacao.exe
     sha512: >-
-      +A594szYLgdB20IdzbOs11AikHRpU/2zLMCmc/mNAX0UEgGa0gwftOIOAmzGS0LUUeymlh5vntqy82xR2DxGsw==
-    size: 103006042
+      Y3IgMAAAWfBn+k3bc002uj219iFGC9STz44M0p9n2KTBVQDsaHzGGHGRLlz1+GZtCt7A5liiwGoAS/6p451JEQ==
+    size: 103006067
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.20/E-o-Bicho-pdv-1.0.20-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.21/E-o-Bicho-pdv-1.0.21-Atualizacao.exe
 sha512: >-
-  +A594szYLgdB20IdzbOs11AikHRpU/2zLMCmc/mNAX0UEgGa0gwftOIOAmzGS0LUUeymlh5vntqy82xR2DxGsw==
-releaseDate: '2026-12-04T13:32:31.179Z'
+  Y3IgMAAAWfBn+k3bc002uj219iFGC9STz44M0p9n2KTBVQDsaHzGGHGRLlz1+GZtCt7A5liiwGoAS/6p451JEQ==
+releaseDate: '2026-12-04T18:57:51.185Z'
