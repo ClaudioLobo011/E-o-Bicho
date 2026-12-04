@@ -1017,6 +1017,7 @@ router.put('/:id', requireAuth, authorizeRoles(...allowedRoles), async (req, res
 
         existing.items = preparedItems;
 
+        existing.$where = { status: { $ne: 'aprovada' } };
         const updated = await existing.save();
         const detailed = await loadTransferWithDetails({ _id: updated._id });
         const updatedStatus = normalizeStatus(updated.status) || 'solicitada';
@@ -1045,6 +1046,9 @@ router.put('/:id', requireAuth, authorizeRoles(...allowedRoles), async (req, res
                 },
         });
     } catch (error) {
+        if (error?.name === 'DocumentNotFoundError') {
+            return res.status(409).json({ message: 'A transferência foi aprovada ou removida enquanto estava aberta. Atualize a tela.' });
+        }
         console.error('Erro ao atualizar transferência:', error);
         res.status(500).json({ message: 'Não foi possível atualizar a transferência.' });
     }
@@ -1078,6 +1082,11 @@ router.patch('/:id/status', requireAuth, authorizeRoles(...allowedRoles), async 
             }
 
             const currentStatus = normalizeStatus(transfer.status) || 'solicitada';
+            if (currentStatus === 'aprovada' && normalizedStatus !== currentStatus) {
+                const error = new Error('A transferência já movimentou o estoque. Para devolver os produtos, solicite uma transferência no sentido inverso.');
+                error.statusCode = 400;
+                throw error;
+            }
 
             if (normalizedStatus === 'aprovada' && currentStatus !== 'aprovada') {
                 if (!Array.isArray(transfer.items) || transfer.items.length === 0) {

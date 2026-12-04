@@ -1,17 +1,16 @@
-version: 1.0.3
+version: 1.0.4
 desktopMigrationProtocol: 1
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.3/E-o-Bicho-1.0.3-Instalador.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.4/E-o-Bicho-1.0.4-Instalador.exe
     sha512: >-
-      H6x7wV4rJvOwXhbVXkssW0XJwRuF5GUDcTdpLEVO/K3KlzimJhftDnaNV4d1RPuUwmQIz26Wg5SixuBQUkdFyQ==
-    size: 707130921
+      kBEvnxLzq75v8tjq52lYzRwirAk2BzwghZIqrJ5trJ4aVA9H8vf3Zrovd5A/DboSzZKMHV4G2qbQfRK+eJh63g==
+    size: 707168732
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.3/E-o-Bicho-1.0.3-Instalador.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.4/E-o-Bicho-1.0.4-Instalador.exe
 sha512: >-
-  H6x7wV4rJvOwXhbVXkssW0XJwRuF5GUDcTdpLEVO/K3KlzimJhftDnaNV4d1RPuUwmQIz26Wg5SixuBQUkdFyQ==
-releaseDate: '2026-12-01T08:29:55.109Z'
+  kBEvnxLzq75v8tjq52lYzRwirAk2BzwghZIqrJ5trJ4aVA9H8vf3Zrovd5A/DboSzZKMHV4G2qbQfRK+eJh63g==
+releaseDate: '2026-12-04T13:40:23.244Z'
 releaseNotes: >-
-  Correção da migração: detecção da pasta original, proteção integral do SQLite,
-  perfil de pareamento e conexão dos terminais. Aplicativos permanecem na versão
-  1.0.0.
+  Migração para PDV e Agenda independentes. Preserva o SQLite e perfis do
+  terminal.
