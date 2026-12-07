@@ -1,16 +1,16 @@
-version: 1.0.4
+version: 1.0.5
 desktopMigrationProtocol: 1
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.4/E-o-Bicho-1.0.4-Instalador.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.5/E-o-Bicho-1.0.5-Instalador.exe
+    size: 707169800
     sha512: >-
-      kBEvnxLzq75v8tjq52lYzRwirAk2BzwghZIqrJ5trJ4aVA9H8vf3Zrovd5A/DboSzZKMHV4G2qbQfRK+eJh63g==
-    size: 707168732
+      9qklwup1DsG+w4AI2qmQa4Y8kUndQagGVd0J/OFNoWu0nxxITV5vqRCSiVCmFvdRKRdgCIt+sLuQcyP2zkerow==
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.4/E-o-Bicho-1.0.4-Instalador.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.5/E-o-Bicho-1.0.5-Instalador.exe
 sha512: >-
-  kBEvnxLzq75v8tjq52lYzRwirAk2BzwghZIqrJ5trJ4aVA9H8vf3Zrovd5A/DboSzZKMHV4G2qbQfRK+eJh63g==
-releaseDate: '2026-12-04T13:40:23.244Z'
+  9qklwup1DsG+w4AI2qmQa4Y8kUndQagGVd0J/OFNoWu0nxxITV5vqRCSiVCmFvdRKRdgCIt+sLuQcyP2zkerow==
+releaseDate: '2026-12-07T18:05:15.950Z'
 releaseNotes: >-
   Migração para PDV e Agenda independentes. Preserva o SQLite e perfis do
   terminal.

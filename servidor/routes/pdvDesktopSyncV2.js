@@ -7,6 +7,7 @@ const PdvStateDeliveryOrder = require('../models/PdvStateDeliveryOrder');
 const PaymentMethod = require('../models/PaymentMethod');
 const Product = require('../models/Product');
 const User = require('../models/User');
+const { isEmployeeSelectable } = require('../utils/employeeSituation');
 const Pet = require('../models/Pet');
 const UserAddress = require('../models/UserAddress');
 const Appointment = require('../models/Appointment');
@@ -105,6 +106,7 @@ function userCompanies(user) {
 function customerForDesktop(user) {
   return {
     id: String(user._id),
+    hiddenForSelection: user.role !== 'cliente' && !isEmployeeSelectable(user),
     code: user.codigoCliente ? String(user.codigoCliente) : '',
     name: userName(user),
     document: user.cpf || user.cnpj || user.inscricaoEstadual || '',
@@ -319,11 +321,16 @@ async function loadDirectoryUpserts(entity, host, cursor, limit) {
       return page.map((user) => {
         const groups = Array.isArray(user.grupos) ? user.grupos : [];
         const config = byUser.get(String(user._id));
+        const staffInCompany = (user.empresas || []).some(company => String(company) === String(host.empresa))
+          && staffRoles.has(String(user.role || '').toLowerCase());
+        const selectable = isEmployeeSelectable(user);
         return {
           id: String(user._id), code: user.codigoCliente ? String(user.codigoCliente) : '', name: userName(user),
           document: user.cpf || user.cnpj || '', role: user.role || '', groups, companies: (user.empresas || []).map(String),
-          active: (user.empresas || []).some(company => String(company) === String(host.empresa))
-            && staffRoles.has(String(user.role || '').toLowerCase()) && !user.dataDemissao && !['inativo', 'bloqueado', 'demitido', 'desligado'].includes(clean(user.situacao).toLowerCase()),
+          // Inactive rows revoke operational selections; same-company
+          // professionals retain their commission metadata for reports.
+          active: staffInCompany && selectable,
+          historicalOnly: staffInCompany && !selectable,
           seller: groups.includes('vendedor'), courier: groups.some((group) => ['entregador', 'gerente'].includes(group)),
           responsible: true,
           professionalType: groups.includes('veterinario') ? 'veterinario' : groups.includes('esteticista') ? 'esteticista' : '',

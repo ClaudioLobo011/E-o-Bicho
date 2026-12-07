@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { employeeLoginBlocked } = require('../utils/employeeSituation');
 const { isAdminMasterModeActive, resolveEffectiveRole } = require('../utils/adminMasterMode');
 
 module.exports = async function requireAuth(req, res, next) {
@@ -15,6 +16,7 @@ module.exports = async function requireAuth(req, res, next) {
     // Buscar usuário no banco (garante que não foi deletado ou alterado)
     const user = await User.findById(decoded.id);
     if (!user) return res.status(401).json({ message: 'Usuário não encontrado' });
+    if (employeeLoginBlocked(user)) return res.status(401).json({ message: 'A situação do funcionário não permite acesso.', logout: true });
 
     // Anexa os dados do usuário no request
     const adminMasterModeActive = isAdminMasterModeActive(req);

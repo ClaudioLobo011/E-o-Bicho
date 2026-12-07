@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!cardsWrap) return;
 
   const API = {
-    list: `${API_CONFIG.BASE_URL}/admin/funcionarios`,
+    list: `${API_CONFIG.BASE_URL}/admin/funcionarios?operacionais=1`,
     transform: `${API_CONFIG.BASE_URL}/admin/funcionarios/transformar`,
     storesAllowed: `${API_CONFIG.BASE_URL}/stores/allowed`,
     remove: (id) => `${API_CONFIG.BASE_URL}/admin/funcionarios/${id}`,

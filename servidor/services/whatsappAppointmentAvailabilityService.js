@@ -4,6 +4,7 @@ const Service = require('../models/Service');
 const ServiceBreedPrice = require('../models/ServiceBreedPrice');
 const Store = require('../models/Store');
 const User = require('../models/User');
+const { selectableEmployeeQuery } = require('../utils/employeeSituation');
 const WhatsappAppointmentSlotLock = require('../models/WhatsappAppointmentSlotLock');
 const { normalizeTimezone, parseMinutes } = require('./whatsappOperatingHoursService');
 
@@ -373,6 +374,7 @@ const findAvailableSlots = async ({
   const types = allowedProfessionalTypes(service, intent);
   const professionals = await User.find({
     empresas: storeId,
+    ...selectableEmployeeQuery(),
     grupos: { $in: types },
     role: { $in: ['funcionario', 'franqueado', 'franqueador', 'admin', 'admin_master'] },
   })
@@ -746,6 +748,7 @@ const createAppointmentFromFlow = async ({
     User.findOne({
       _id: option.professional,
       empresas: flow.store,
+      ...selectableEmployeeQuery(),
       role: { $in: ['funcionario', 'franqueado', 'franqueador', 'admin', 'admin_master'] },
     }).select('_id grupos').lean(),
   ]);

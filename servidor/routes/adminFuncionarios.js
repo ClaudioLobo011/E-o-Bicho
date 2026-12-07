@@ -9,6 +9,7 @@ const Store = require('../models/Store');
 const UserGroup = require('../models/UserGroup');
 const { hasAdminMasterGlobalAccess } = require('../utils/adminMasterMode');
 const desktopCredentials = require('../utils/desktopCredentials');
+const { employeeSituation, parseEmployeeSituation, selectableEmployeeQuery } = require('../utils/employeeSituation');
 const {
   ensureScopedSequenceAtLeast,
   nextScopedSequence,
@@ -365,7 +366,7 @@ function userToDTO(u) {
     rgEmissao: u.rgEmissao || null,
     rgNumero: u.rgNumero || '',
     rgOrgaoExpedidor: u.rgOrgaoExpedidor || '',
-    situacao: u.situacao || 'ativo',
+    situacao: employeeSituation(u),
     dataCadastro: u.dataCadastro || u.criadoEm || null,
     criadoEm: u.criadoEm || null,
     periodoExperienciaInicio: u.periodoExperienciaInicio || null,
@@ -484,6 +485,7 @@ router.get('/', authMiddleware, requireAdmin, async (req, res) => {
     const queryStoreId = normalizeStoreId(req.query.storeId || req.query.companyId || req.query.empresa);
     const { allowedStoreIds, allowAllStores } = await resolveUserStoreAccess(req, req.user?.id);
     let filter = { role: { $in: STAFF_ROLES } };
+    if (req.query.operacionais === '1') Object.assign(filter, selectableEmployeeQuery());
 
     if (queryStoreId) {
       if (!allowAllStores && (!allowedStoreIds.length || !allowedStoreIds.includes(queryStoreId))) {
@@ -684,6 +686,11 @@ router.post('/', authMiddleware, requireAdmin, async (req, res) => {
     const conta = (tipoConta === 'pessoa_juridica') ? 'pessoa_juridica' : 'pessoa_fisica';
 
     const doc = { tipoConta: conta, email, senha: hash, celular, role: cargo };
+    if (Object.prototype.hasOwnProperty.call(req.body, 'situacao')) {
+      const situacao = parseEmployeeSituation(req.body.situacao);
+      if (!situacao) return res.status(400).json({ message: 'Situação do funcionário inválida.' });
+      doc.situacao = situacao;
+    }
     const desktopLogin = await desktopLoginFields(req);
     if (desktopLogin.status) return res.status(desktopLogin.status).json({ message: desktopLogin.message });
     Object.assign(doc, desktopLogin.fields);
@@ -904,10 +911,15 @@ router.put('/:id', authMiddleware, requireAdmin, async (req, res) => {
   try {
     const { nome, nomeCompleto, nomeContato, razaoSocial, email, senha, role, tipoConta, celular, telefone, grupos } = req.body;
 
-    const target = await User.findById(req.params.id).select('role masterIdentity empresaPrincipal empresaContratual empresas').lean();
+    const target = await User.findById(req.params.id).select('role masterIdentity empresaPrincipal empresaContratual empresas situacao dataDemissao').lean();
     if (!target) return res.status(404).json({ message: 'Funcionário não encontrado.' });
 
     const update = {};
+    if (Object.prototype.hasOwnProperty.call(req.body, 'situacao')) {
+      const situacao = parseEmployeeSituation(req.body.situacao);
+      if (!situacao) return res.status(400).json({ message: 'Situação do funcionário inválida.' });
+      update.situacao = situacao;
+    }
     const desktopLogin = await desktopLoginFields(req, target);
     if (desktopLogin.status) return res.status(desktopLogin.status).json({ message: desktopLogin.message });
     Object.assign(update, desktopLogin.fields);
@@ -1128,6 +1140,23 @@ router.put('/:id', authMiddleware, requireAdmin, async (req, res) => {
     }
     if (Object.prototype.hasOwnProperty.call(req.body, 'horarios')) {
       update.horarios = sanitizeHorariosPayload(req.body.horarios);
+    }
+
+    const previousDate = target.dataDemissao ? new Date(target.dataDemissao).getTime() : null;
+    const nextDate = Object.hasOwn(update, 'dataDemissao') ? update.dataDemissao : target.dataDemissao;
+    const statusChanged = Object.hasOwn(update, 'situacao') && update.situacao !== employeeSituation(target);
+    const dateChanged = (nextDate ? new Date(nextDate).getTime() : null) !== previousDate;
+    if (statusChanged || dateChanged) {
+      const actorRole = req.user.role;
+      const access = await resolveUserStoreAccess(req, req.user.id);
+      const stores = [target.empresaPrincipal, target.empresaContratual, ...(target.empresas || [])].map(normalizeStoreId);
+      if (target.masterIdentity || !canChangeRole(actorRole, target.role, target.role)
+          || (!access.allowAllStores && !stores.some(store => access.allowedStoreIds.includes(store)))) {
+        return res.status(403).json({ message: 'Seu acesso não permite alterar a situação deste funcionário.' });
+      }
+      if (update.situacao === 'ativo' && nextDate) {
+        return res.status(400).json({ message: 'Remova a data de demissão antes de reativar o funcionário.' });
+      }
     }
 
     const updated = await User.findByIdAndUpdate(

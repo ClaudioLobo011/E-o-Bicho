@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 
 const authMiddleware = require('../middlewares/authMiddleware');
 const User = require('../models/User');
+const { selectableEmployeeQuery } = require('../utils/employeeSituation');
 const Service = require('../models/Service');
 const ServiceGroup = require('../models/ServiceGroup');
 const ProfessionalCommissionConfig = require('../models/ProfessionalCommissionConfig');
@@ -161,6 +162,7 @@ router.get('/bootstrap', authMiddleware, requireAdmin, async (req, res) => {
     const professionals = await User.find({
       role: { $in: Array.from(STAFF_ROLES) },
       grupos: { $in: ELIGIBLE_PROFESSIONAL_TYPES },
+      ...selectableEmployeeQuery(),
     })
       .select('nomeCompleto nomeContato razaoSocial email grupos empresas empresaPrincipal cargoCarteira userGroup')
       .populate('userGroup', 'comissaoServicoPercent')

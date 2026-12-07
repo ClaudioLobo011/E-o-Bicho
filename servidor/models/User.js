@@ -79,6 +79,7 @@ const userSchema = new Schema({
   periodoExperienciaInicio: { type: Date },
   periodoExperienciaFim: { type: Date },
   dataAdmissao: { type: Date },
+  situacao: { type: String, enum: require('../utils/employeeSituation').employeeSituations, lowercase: true, trim: true },
   diasProrrogacaoExperiencia: { type: Number, min: 0 },
   exameMedico: { type: Date },
   dataDemissao: { type: Date },

@@ -4,6 +4,7 @@ const { createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const { canEmployeeLogIn } = require('./employeeSituation');
 
 const roles = new Set(['funcionario', 'franqueado', 'franqueador', 'admin', 'admin_master']);
 const windowMs = 15 * 60 * 1000;
@@ -35,9 +36,7 @@ function credentialFields({ label, key }, pin) {
 }
 
 function isActive(user) {
-  return Boolean(user && roles.has(user.role) && !user.masterIdentity && !user.dataDemissao
-    && user.webAccountStatus !== 'blocked'
-    && !['inativo', 'bloqueado', 'demitido', 'desligado'].includes(String(user.situacao || '').toLowerCase()));
+  return Boolean(user && roles.has(user.role) && !user.masterIdentity && canEmployeeLogIn(user));
 }
 
 async function increment(bucket, maximum) {

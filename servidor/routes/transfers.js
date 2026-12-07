@@ -4,6 +4,7 @@ const Transfer = require('../models/Transfer');
 const Store = require('../models/Store');
 const Deposit = require('../models/Deposit');
 const User = require('../models/User');
+const { selectableEmployeeQuery } = require('../utils/employeeSituation');
 const Product = require('../models/Product');
 const requireAuth = require('../middlewares/requireAuth');
 const authorizeRoles = require('../middlewares/authorizeRoles');
@@ -262,7 +263,7 @@ router.get('/form-data', requireAuth, authorizeRoles(...allowedRoles), async (re
             Deposit.find({}, { nome: 1, empresa: 1 })
                 .sort({ nome: 1 })
                 .lean(),
-            User.find({ role: { $in: allowedRoles } }, { nomeCompleto: 1, apelido: 1, email: 1, role: 1 })
+            User.find({ role: { $in: allowedRoles }, ...selectableEmployeeQuery() }, { nomeCompleto: 1, apelido: 1, email: 1, role: 1 })
                 .sort({ nomeCompleto: 1, apelido: 1, email: 1 })
                 .lean(),
         ]);

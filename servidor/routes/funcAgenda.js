@@ -6,6 +6,7 @@ const authMiddleware = require('../middlewares/authMiddleware');
 const authorizeRoles = require('../middlewares/authorizeRoles');
 
 const User = require('../models/User');
+const { selectableEmployeeQuery, selectablePersonQuery } = require('../utils/employeeSituation');
 const Pet = require('../models/Pet');
 const { staffPetAppearance } = require('../utils/petAppearance');
 const Service = require('../models/Service');
@@ -1846,7 +1847,7 @@ router.get('/clientes', authMiddleware, requireStaff, async (req, res) => {
     const limit = Math.min(Math.max(parseInt(req.query.limit || '10', 10), 1), 50);
     const search = sanitizeString(req.query.search || req.query.q || '');
 
-    const filter = {};
+    const filter = { $and: [selectablePersonQuery()] };
     if (search) {
       const wildcard = desktopClientSearch(req, search);
       const regex = wildcard || new RegExp(escapeRegex(search), 'i');
@@ -2837,7 +2838,7 @@ router.get('/clientes/buscar', authMiddleware, requireStaff, async (req, res) =>
       or.push({ telefoneSecundario: new RegExp(onlyDigits) });
     }
 
-    const users = await User.find({ $or: or })
+    const users = await User.find({ $or: or, $and: [selectablePersonQuery()] })
       .select(
         '_id nomeCompleto nomeContato razaoSocial email cpf cnpj inscricaoEstadual celular telefone celularSecundario telefoneSecundario tipoConta codigoCliente genero sexo dataNascimento valorPendente'
       )
@@ -3165,6 +3166,7 @@ router.get('/profissionais/esteticistas', authMiddleware, requireStaff, async (r
     const { storeId } = req.query;
     const filter = {
       role: { $in: ['funcionario', 'franqueado', 'franqueador', 'admin', 'admin_master'] },
+      ...selectableEmployeeQuery(),
       grupos: 'esteticista'
     };
     if (storeId && mongoose.Types.ObjectId.isValid(storeId)) {
@@ -3191,7 +3193,7 @@ router.get('/profissionais', authMiddleware, requireStaff, async (req, res) => {
     let tipos = String(req.query.tipos || '').trim();
     const ALLOWED = ['esteticista','veterinario'];
     const tiposArr = tipos ? tipos.split(',').map(s => s.trim().toLowerCase()).filter(s => ALLOWED.includes(s)) : ALLOWED;
-    const filter = { role: { $in: ['funcionario', 'franqueado', 'franqueador', 'admin', 'admin_master'] }, grupos: { $in: tiposArr } };
+    const filter = { role: { $in: ['funcionario', 'franqueado', 'franqueador', 'admin', 'admin_master'] }, grupos: { $in: tiposArr }, ...selectableEmployeeQuery() };
     if (storeId && mongoose.Types.ObjectId.isValid(storeId)) filter.empresas = storeId;
     const users = await User.find(filter)
       .select('_id nomeCompleto nomeContato razaoSocial email grupos')

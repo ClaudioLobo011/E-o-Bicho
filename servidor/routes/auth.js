@@ -3,6 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { employeeLoginBlocked } = require('../utils/employeeSituation');
 const UserAddress = require('../models/UserAddress');
 const { body, validationResult } = require('express-validator');
 const { cpf, cnpj } = require('cpf-cnpj-validator');
@@ -504,7 +505,7 @@ router.post('/master/validate', async (req, res) => {
   if (!credentials) return res.sendStatus(401);
   try {
     const user = await User.findById(masterConfig.subject);
-    if (!user || user.role !== MASTER_ROLE || effectiveWebAccountStatus(user) !== 'active' ||
+    if (!user || user.role !== MASTER_ROLE || employeeLoginBlocked(user) || effectiveWebAccountStatus(user) !== 'active' ||
         !user.totpEnabled || !user.totpSecretEnc) return res.sendStatus(401);
     const currentIdentity = {
       secret: masterConfig.secret, email: user.email,
@@ -572,6 +573,7 @@ router.post('/login', async (req, res) => {
         if (!(await bcrypt.compare(senha, user.senha))) {
             return res.status(400).json({ message: 'Credenciais inválidas.' });
         }
+        if (employeeLoginBlocked(user)) return res.status(403).json({ message: 'A situação do funcionário não permite acesso.' });
 
         // Gera o token JWT
         const token = jwt.sign(
@@ -616,6 +618,7 @@ router.post('/login-funcionario', async (req, res) => {
         if (!(await bcrypt.compare(senha, user.senha))) {
             return res.status(400).json({ message: 'Credenciais inválidas.' });
         }
+        if (employeeLoginBlocked(user)) return res.status(403).json({ message: 'A situação do funcionário não permite acesso.' });
 
         if (!STAFF_ROLES.has(String(user.role || '').toLowerCase())) {
             return res.status(403).json({ message: 'Acesso permitido apenas para funcionários.' });
@@ -874,7 +877,7 @@ function findUserByIdentifier(identifier) {
 }
 
 function canUseQuickAccess(user) {
-  return !!user && !user.masterIdentity && !isProviderMaster(user) && effectiveWebAccountStatus(user) === 'active';
+  return !!user && !employeeLoginBlocked(user) && !user.masterIdentity && !isProviderMaster(user) && effectiveWebAccountStatus(user) === 'active';
 }
 
 // GET /api/auth/quick/options?identifier=...

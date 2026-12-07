@@ -12,6 +12,7 @@ const PaymentMethod = require('../models/PaymentMethod');
 const paymentMetadata = require('../utils/pdvPaymentMetadata');
 const Product = require('../models/Product');
 const User = require('../models/User');
+const { canEmployeeLogIn, isEmployeeSelectable } = require('../utils/employeeSituation');
 const Pet = require('../models/Pet');
 const { desktopPetAppearance } = require('../utils/petAppearance');
 const UserAddress = require('../models/UserAddress');
@@ -175,10 +176,8 @@ function desktopOperatorCanAccessCompany(user, companyId) {
   return companies.includes(String(companyId));
 }
 function desktopOperatorIsActive(user) {
-  const situation = clean(user?.situacao).toLowerCase();
   return DESKTOP_STAFF_ROLES.has(String(user?.role || '').toLowerCase())
-    && !user?.dataDemissao
-    && !['inativo', 'bloqueado', 'demitido', 'desligado'].includes(situation);
+    && canEmployeeLogIn(user);
 }
 
 const normalizeDigits = (value) => clean(value).replace(/\D/g, '');
@@ -1630,7 +1629,7 @@ router.post('/operator-login', authenticateHost, async (req, res) => {
     user = result.user;
   } else {
     user = await User.findOne(desktopOperatorIdentifierQuery(identifier))
-      .select('_id email senha role grupos nomeCompleto nomeContato razaoSocial cpf cnpj empresaPrincipal empresaContratual empresas situacao dataDemissao').lean();
+      .select('_id email senha role grupos nomeCompleto nomeContato razaoSocial cpf cnpj empresaPrincipal empresaContratual empresas situacao dataDemissao webAccountStatus').lean();
     if (user && !await bcrypt.compare(password, user.senha)) user = null;
   }
   if (!user) return res.status(400).json({ message: 'Usuário ou senha inválidos.' });
@@ -1653,7 +1652,7 @@ router.post('/operator-login', authenticateHost, async (req, res) => {
 router.post('/operator-statuses', authenticateHost, async (req, res) => {
   const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(clean).filter((id) => mongoose.Types.ObjectId.isValid(id)))].slice(0, 500);
   if (!ids.length) return res.json({ statuses: [] });
-  const users = await User.find({ _id: { $in: ids } }).select('_id role empresaPrincipal empresaContratual empresas situacao dataDemissao').lean();
+  const users = await User.find({ _id: { $in: ids } }).select('_id role empresaPrincipal empresaContratual empresas situacao dataDemissao webAccountStatus').lean();
   const byId = new Map(users.map((user) => [String(user._id), user]));
   return res.json({ statuses: ids.map((id) => {
     const user = byId.get(id);
@@ -1780,8 +1779,11 @@ router.get('/directory/snapshot', authenticateHost, async (req, res) => {
       ],
     }).select(userFields).populate('userGroup', 'comissaoServicoPercent').limit(50000).lean(),
   ]);
-  const users = companyUsers.filter(user => desktopOperatorIsActive(user)
+  // Operational staff membership follows the selected companies, not the
+  // customer's legacy principal company or the employment contract company.
+  const companyStaff = companyUsers.filter(user => DESKTOP_STAFF_ROLES.has(String(user.role || '').toLowerCase())
     && (user.empresas || []).some(company => String(company) === String(host.empresa)));
+  const users = companyStaff.filter(isEmployeeSelectable);
   const customerIds = customersUsers.map((user) => user._id);
   const [pets, addresses, stores, deposits, services] = await Promise.all([
     Pet.find({ owner: { $in: customerIds }, obito: { $ne: true } })
@@ -1820,6 +1822,7 @@ router.get('/directory/snapshot', authenticateHost, async (req, res) => {
   const nameOf = (user) => clean(user.nomeCompleto || user.nomeContato || user.razaoSocial || user.email);
   const customers = customersUsers.map((user) => ({
     id: String(user._id),
+    hiddenForSelection: user.role !== 'cliente' && !isEmployeeSelectable(user),
     code: user.codigoCliente ? String(user.codigoCliente) : '',
     name: nameOf(user),
     document: user.cpf || user.cnpj || user.inscricaoEstadual || '',
@@ -1864,7 +1867,7 @@ router.get('/directory/snapshot', authenticateHost, async (req, res) => {
     name: nameOf(user),
     document: user.cpf || user.cnpj || '',
   }));
-  const professionalUsers = users.filter((user) => Array.isArray(user.grupos) && user.grupos.some((group) => ['esteticista', 'veterinario'].includes(group)));
+  const professionalUsers = companyStaff.filter((user) => Array.isArray(user.grupos) && user.grupos.some((group) => ['esteticista', 'veterinario'].includes(group)));
   const commissionConfigs = professionalUsers.length
     ? await ProfessionalCommissionConfig.find({ user: { $in: professionalUsers.map((user) => user._id) } })
       .select('user groupRules serviceRules weekdayRules history effectiveFrom revision').lean()
@@ -1874,6 +1877,7 @@ router.get('/directory/snapshot', authenticateHost, async (req, res) => {
     .map((user) => ({
       id: String(user._id), name: nameOf(user),
       type: user.grupos.includes('veterinario') ? 'veterinario' : 'esteticista', groups: user.grupos || [],
+      historicalOnly: !isEmployeeSelectable(user),
       commission: {
         fallbackPercent: Number(user.userGroup?.comissaoServicoPercent || 0),
             weekdayRules: commissionConfigByUser.get(String(user._id))?.weekdayRules || [],
@@ -1901,7 +1905,8 @@ router.get('/directory/snapshot', authenticateHost, async (req, res) => {
     })),
     sellers,
     couriers,
-    professionals,
+    professionals: professionals.filter(entry => !entry.historicalOnly),
+    historicalProfessionals: professionals.filter(entry => entry.historicalOnly),
     services: services.map((service) => ({
       id: String(service._id), name: service.nome || '', price: Number(service.valor || 0), durationMinutes: Number(service.duracaoMinutos || 0),
       groupId: String(service.grupo?._id || service.grupo || ''),

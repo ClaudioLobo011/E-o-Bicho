@@ -7175,7 +7175,7 @@
     renderDeliveryCourierOptions();
     try {
       const token = getToken();
-      const payload = await fetchWithOptionalAuth(`${API_BASE}/admin/funcionarios`, {
+      const payload = await fetchWithOptionalAuth(`${API_BASE}/admin/funcionarios?operacionais=1`, {
         token,
         errorMessage: 'Não foi possível carregar os entregadores cadastrados.',
       });
@@ -7706,7 +7706,7 @@
     state.sellerLookupError = '';
     const token = getToken();
     try {
-      const payload = await fetchWithOptionalAuth(`${API_BASE}/admin/funcionarios`, {
+      const payload = await fetchWithOptionalAuth(`${API_BASE}/admin/funcionarios?operacionais=1`, {
         token,
         errorMessage: 'Não foi possível carregar os vendedores cadastrados.',
       });

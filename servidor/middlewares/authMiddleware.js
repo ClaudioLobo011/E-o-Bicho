@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { employeeLoginBlocked } = require('../utils/employeeSituation');
 const { isAdminMasterModeActive, resolveEffectiveRole } = require('../utils/adminMasterMode');
 
 async function authMiddleware(req, res, next) {
@@ -16,11 +17,12 @@ async function authMiddleware(req, res, next) {
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         const user = await User.findById(decoded.id)
-            .select('email role empresaPrincipal empresaContratual empresas')
+            .select('email role empresaPrincipal empresaContratual empresas situacao dataDemissao webAccountStatus')
             .lean();
         if (!user) {
             return res.status(401).json({ message: 'Usuario nao encontrado' });
         }
+        if (employeeLoginBlocked(user)) return res.status(401).json({ message: 'A situação do funcionário não permite acesso.', logout: true });
         const adminMasterModeActive = isAdminMasterModeActive(req);
         const effectiveRole = resolveEffectiveRole(req, user.role);
         req.user = {
