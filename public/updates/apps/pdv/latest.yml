@@ -1,13 +1,12 @@
-version: 1.0.24
+version: 1.0.26
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.24/E-o-Bicho-pdv-1.0.24-Atualizacao.exe
-    size: 103006958
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.26/PDV-1.0.26-Atualizacao.exe
     sha512: >-
-      9VDNtaEXeL0WYxT3bA674b1S5TeX6Jj00zOUF5DCKyu3xjnhB+HzuuM25XywiBaNw26wqEZz0Ue2jVvp5w492Q==
+      A3omgB6CWSI7EpeF27CJWvJsI4jFAAz3BsNbXnG61XFfsqvaPApiQor7p2V2V/H+FpNm1FLWrV/U4F9F4FzvAw==
+    size: 103012902
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.24/E-o-Bicho-pdv-1.0.24-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.26/PDV-1.0.26-Atualizacao.exe
 sha512: >-
-  9VDNtaEXeL0WYxT3bA674b1S5TeX6Jj00zOUF5DCKyu3xjnhB+HzuuM25XywiBaNw26wqEZz0Ue2jVvp5w492Q==
-releaseDate: '2026-12-07T18:57:14.869Z'
-releaseNotes: Histórico de compras ao identificar o cliente.
+  A3omgB6CWSI7EpeF27CJWvJsI4jFAAz3BsNbXnG61XFfsqvaPApiQor7p2V2V/H+FpNm1FLWrV/U4F9F4FzvAw==
+releaseDate: '2026-12-08T18:36:14.812Z'
