@@ -49,6 +49,7 @@ Norfolk Terrier
 Norwich Terrier
 Parson Russell Terrier
 Poodle Miniatura
+Pownsky
 Pug
 Schipperke
 Schnauzer Miniatura
