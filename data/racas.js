@@ -6,7 +6,7 @@ const BREED_DATA = {
         'Dálmata', 'Doberman', 'Dogue Alemão', 'Fila Brasileiro', 'Golden Retriever', 
         'Husky Siberiano', 'Jack Russell Terrier', 'Labrador Retriever', 'Lhasa Apso', 
         'Maltês', 'Mastiff', 'Pastor Alemão', 'Pequinês', 'Pinscher', 'Pit Bull', 'Poodle', 
-        'Pownsky', 'Pug', 'Rottweiler', 'Schnauzer', 'Shar-Pei', 'Shih Tzu', 'Spitz Alemão (Lulu)',
+        'Pomsky Toy', 'Pomsky Mini', 'Pomsky Standard', 'Pug', 'Rottweiler', 'Schnauzer', 'Shar-Pei', 'Shih Tzu', 'Spitz Alemão (Lulu)',
         'Staffordshire Bull Terrier', 'Yorkshire Terrier'
     ],
     gato: [

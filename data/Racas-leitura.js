@@ -16,6 +16,7 @@ Papillon
 Pequinês
 Pinscher
 Pomeranian (Spitz Alemão Anão)
+Pomsky Toy
 Poodle Toy
 Prazsky Krysarik
 Russian Toy
@@ -49,7 +50,7 @@ Norfolk Terrier
 Norwich Terrier
 Parson Russell Terrier
 Poodle Miniatura
-Pownsky
+Pomsky Mini
 Pug
 Schipperke
 Schnauzer Miniatura
@@ -89,6 +90,7 @@ Keeshond (Spitz Lobo)
 Lagotto Romagnolo
 Nova Scotia Duck Tolling Retriever
 Norwegian Buhund
+Pomsky Standard
 Poodle Médio
 Podengo Português Médio
 Schnauzer Standard
