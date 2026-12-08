@@ -2,7 +2,9 @@ const express = require('express');
 const mongoose = require('mongoose');
 
 const Setting = require('../models/Setting');
+const Store = require('../models/Store');
 const User = require('../models/User');
+const UserGroup = require('../models/UserGroup');
 const requireAuth = require('../middlewares/requireAuth');
 const authorizeRoles = require('../middlewares/authorizeRoles');
 const { hasAdminMasterGlobalAccess } = require('../utils/adminMasterMode');
@@ -23,7 +25,7 @@ const normalizeStoreId = (value) => {
 
 const resolveUserStoreAccess = async (req, userId) => {
   if (!userId) return { allowedStoreIds: [], defaultStoreId: '', allowAllStores: false };
-  const user = await User.findById(userId).select('empresaPrincipal empresas role').lean();
+  const user = await User.findById(userId).select('empresaPrincipal empresas role userGroup').lean();
   if (!user) return { allowedStoreIds: [], defaultStoreId: '', allowAllStores: false };
   if (hasAdminMasterGlobalAccess(req, user)) {
     return { allowedStoreIds: [], defaultStoreId: '', allowAllStores: true };
@@ -44,10 +46,92 @@ const resolveUserStoreAccess = async (req, userId) => {
   const defaultStoreId = principal || allowedStoreIds[0] || '';
   const allowAllStores = false;
 
-  return { allowedStoreIds, defaultStoreId, allowAllStores };
+  return { allowedStoreIds, defaultStoreId, allowAllStores, groupId: normalizeStoreId(user.userGroup) };
 };
 
 const getSettingKey = (storeId) => `${SCREEN_SECURITY_PREFIX}:${storeId}`;
+const releasePrefix = (storeId, groupId) => `admin_screen_group_release:${storeId}:${groupId}:`;
+const restricted = (rule) => rule?.hide || rule?.block || rule?.password;
+
+const supportOnlyScreens = new Set([
+  '/pages/admin/admin-importar.html', '/pages/admin/admin-verificar-imagens.html',
+  '/pages/admin/admin-importar-clientes.html', '/pages/admin/admin-importar-animais.html',
+]);
+
+function releasableScreen(screen) {
+  return typeof screen === 'string' && screen.length <= MAX_SCREEN_KEY_LENGTH && !supportOnlyScreens.has(screen.toLowerCase())
+    && /^(?:\/pages\/[a-z\d/_-]+\.html|label:.+)$/i.test(screen);
+}
+
+function readRules(setting) {
+  const value = setting?.value;
+  return value && typeof value === 'object' && !Array.isArray(value) ? value.rules || value : {};
+}
+
+async function readGroupReleases(storeId, groupId) {
+  const prefix = releasePrefix(storeId, groupId);
+  const entries = await Setting.find({ key: { $regex: '^' + prefix } }).select('key').lean();
+  return entries.map(entry => entry.key.slice(prefix.length)).filter(releasableScreen);
+}
+
+function requireReleaseAdmin(req, res, next) {
+  if (!['admin', 'admin_master'].includes(req.user?.role)) {
+    return res.status(403).json({ message: 'Apenas administradores podem configurar liberações por grupo.' });
+  }
+  return next();
+}
+
+async function releaseContext(req, res, next) {
+  const input = req.method === 'GET' ? req.query : req.body;
+  const storeId = typeof input?.storeId === 'string' ? normalizeStoreId(input.storeId).toLowerCase() : '';
+  const groupId = typeof input?.groupId === 'string' ? normalizeStoreId(input.groupId).toLowerCase() : '';
+  if (!storeId || (input?.groupId !== undefined && !groupId)) {
+    return res.status(400).json({ message: 'Selecione uma empresa e um grupo válidos.' });
+  }
+  const access = await resolveUserStoreAccess(req, req.user.id);
+  if (!access.allowAllStores && !access.allowedStoreIds.includes(storeId)) {
+    return res.status(403).json({ message: 'Empresa não permitida.' });
+  }
+  if (!await Store.exists({ _id: storeId })) return res.status(404).json({ message: 'Empresa não encontrada.' });
+  req.groupReleaseContext = { storeId, groupId };
+  return next();
+}
+
+router.get('/group-releases', requireAuth, requireReleaseAdmin, releaseContext, async (req, res) => {
+  const { storeId, groupId } = req.groupReleaseContext;
+  const [setting, groups, releases] = await Promise.all([
+    Setting.findOne({ key: getSettingKey(storeId) }).lean(),
+    UserGroup.find({ ativo: { $ne: false } }).select('codigo nome').sort({ codigo: 1 }).lean(),
+    groupId ? readGroupReleases(storeId, groupId) : [],
+  ]);
+  if (groupId && !groups.some(group => String(group._id) === groupId)) {
+    return res.status(404).json({ message: 'Grupo de usuários indisponível.' });
+  }
+  const screens = Object.entries(readRules(setting)).filter(([screen, rule]) => releasableScreen(screen) && restricted(rule));
+  return res.json({ groups, screens: screens.map(([screen]) => screen), releases });
+});
+
+router.put('/group-releases', requireAuth, requireReleaseAdmin, releaseContext, async (req, res) => {
+  const { storeId, groupId } = req.groupReleaseContext;
+  const { screen, allowed } = req.body;
+  if (!groupId || !releasableScreen(screen) || typeof allowed !== 'boolean') {
+    return res.status(400).json({ message: 'Informe o grupo, a tela e a liberação desejada.' });
+  }
+  if (!await UserGroup.exists({ _id: groupId, ativo: { $ne: false } })) {
+    return res.status(404).json({ message: 'Grupo de usuários indisponível.' });
+  }
+  const key = releasePrefix(storeId, groupId) + screen;
+  if (allowed) {
+    const setting = await Setting.findOne({ key: getSettingKey(storeId) }).lean();
+    if (!restricted(readRules(setting)[screen])) {
+      return res.status(409).json({ message: 'A tela já está disponível na configuração da empresa.' });
+    }
+    await Setting.updateOne({ key }, { $set: { value: { updatedBy: req.user.id, updatedAt: new Date() } } }, { upsert: true });
+  } else {
+    await Setting.deleteOne({ key });
+  }
+  return res.json({ screen, allowed });
+});
 
 const sanitizeRules = (rules) => {
   if (!rules || typeof rules !== 'object') return {};
@@ -77,7 +161,7 @@ const sanitizeRules = (rules) => {
 router.get('/', requireAuth, authorizeRoles('admin', 'admin_master', 'funcionario'), async (req, res) => {
   try {
     const queryStoreId = normalizeStoreId(req.query.storeId || req.query.companyId || req.query.empresa);
-    const { allowedStoreIds, defaultStoreId, allowAllStores } = await resolveUserStoreAccess(req, req.user?.id);
+    const { allowedStoreIds, defaultStoreId, allowAllStores, groupId } = await resolveUserStoreAccess(req, req.user?.id);
     const storeId = queryStoreId || defaultStoreId;
 
     if (storeId && !allowAllStores && !allowedStoreIds.includes(storeId)) {
@@ -105,6 +189,10 @@ router.get('/', requireAuth, authorizeRoles('admin', 'admin_master', 'funcionari
       }
     }
 
+    if (req.query.effective === '1' && groupId && await UserGroup.exists({ _id: groupId, ativo: { $ne: false } })) {
+      const released = await readGroupReleases(storeId, groupId);
+      for (const screen of released) delete rules[screen];
+    }
     return res.json({ storeId, rules, updatedAt, updatedBy });
   } catch (error) {
     console.error('Erro ao buscar regras de seguranca de telas:', error);

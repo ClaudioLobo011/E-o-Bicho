@@ -727,6 +727,7 @@ async function fetchScreenRules({ force = false, retryOnForbidden = true } = {})
 
   const requestRules = async (companyId) => {
     const url = new URL(SCREEN_SECURITY_ENDPOINT, window.location.origin);
+    url.searchParams.set('effective', '1');
     if (companyId) {
       url.searchParams.set('storeId', companyId);
     }
