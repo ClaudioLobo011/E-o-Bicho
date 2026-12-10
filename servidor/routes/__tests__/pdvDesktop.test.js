@@ -122,7 +122,11 @@ test.describe('integração do PDV Desktop', () => {
     assert.equal(appointments.body.appointments.length, 1);
     assert.equal(appointments.body.appointments[0].customerName, 'Cliente Desktop');
     assert.equal(appointments.body.appointments[0].petName, 'Bidu');
-    await Appointment.create({
+    const paidItem = {
+      _id: new mongoose.Types.ObjectId(), servico: service._id, profissional: professional._id,
+      valor: 100, data: '2026-08-22', hora: '09:00', status: 'finalizado',
+    };
+    const reportAppointment = {
       store: base.company._id,
       cliente: customer._id,
       pet: pet._id,
@@ -130,15 +134,31 @@ test.describe('integração do PDV Desktop', () => {
       scheduledAt: new Date('2026-08-22T12:00:00.000Z'),
       valor: 100,
       status: 'finalizado',
-      itens: [{ servico: service._id, profissional: professional._id, valor: 100, data: '2026-08-22', hora: '09:00', status: 'finalizado' }],
-    });
+    };
+    await Appointment.create({ ...reportAppointment, pago: true, itens: [paidItem, paidItem,
+      { ...paidItem, _id: new mongoose.Types.ObjectId(), status: 'agendado' }] });
+    await Appointment.create({ ...reportAppointment, pago: false, codigoVenda: 'ESTORNADO', itens: [paidItem] });
     const commissionReport = await request.get(`/desktop/agenda/commission-report?date=2026-08-22&professionalId=${professional._id}`).set(headers);
     assert.equal(commissionReport.status, 200, commissionReport.text);
     assert.equal(commissionReport.body.source, 'professional_commission_config');
     assert.equal(commissionReport.body.report.professionalName, 'Paulo Desktop');
     assert.equal(commissionReport.body.report.rows.length, 1);
+    assert.equal(commissionReport.body.report.rows[0].serviceCount, 1);
+    assert.equal(commissionReport.body.report.calculationBasis, 'paid_finalized_services');
     assert.equal(commissionReport.body.report.rows[0].commission, 40);
     assert.equal(commissionReport.body.report.total, 40);
+    const split = await Appointment.create({ ...reportAppointment, pago: true, codigoVenda: 'REC-1',
+      itens: [{ ...paidItem, _id: new mongoose.Types.ObjectId(), data: '2026-08-23' },
+        { ...paidItem, _id: new mongoose.Types.ObjectId(), data: '2026-08-24' }] });
+    await PdvDesktopEvent.create({ pdv: base.pdv._id, empresa: base.company._id, host: new mongoose.Types.ObjectId(),
+      eventId: 'paid-one-occurrence', type: 'sale.completed', status: 'processed', occurredAt: new Date(),
+      payload: { saleCode: 'REC-1', appointmentIds: [`${split._id}:occurrence:2026-08-23T12:00:00.000Z`] } });
+    for (const [date, expected] of [['2026-08-23', 40], ['2026-08-24', 0]]) {
+      const report = await request.get(`/desktop/agenda/commission-report?date=${date}&professionalId=${professional._id}`).set(headers);
+      assert.equal(report.status, 200, report.text);
+      assert.equal(report.body.report.total, expected);
+    }
+    await PdvDesktopEvent.deleteOne({ pdv: base.pdv._id, eventId: 'paid-one-occurrence' });
     const recurringServiceId = new mongoose.Types.ObjectId();
     const recurringAppointment = await Appointment.create({
       store: base.company._id,

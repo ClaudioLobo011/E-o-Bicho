@@ -1,12 +1,15 @@
-version: 1.0.29
+version: 1.0.30
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.29/PDV-1.0.29-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.30/PDV-1.0.30-Atualizacao.exe
+    size: 103031708
     sha512: >-
-      Tr8eyqlT4FXY+Zh1JkPzKB5h4TdsycFtcZogaOHEpICqiKIwDDJytFtPMdbul3Red5PZP7oMlJrBIuPDbVWT9w==
-    size: 103031328
+      hnOOV8jdA1DeXWWKbUA6wkLdTvdNAyimQHcOEyJjlW4jrS4rkrf//22rm86J/FyudYD3r0p1Ey3KJPZXYhT6jg==
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.29/PDV-1.0.29-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.30/PDV-1.0.30-Atualizacao.exe
 sha512: >-
-  Tr8eyqlT4FXY+Zh1JkPzKB5h4TdsycFtcZogaOHEpICqiKIwDDJytFtPMdbul3Red5PZP7oMlJrBIuPDbVWT9w==
-releaseDate: '2026-12-10T14:38:20.569Z'
+  hnOOV8jdA1DeXWWKbUA6wkLdTvdNAyimQHcOEyJjlW4jrS4rkrf//22rm86J/FyudYD3r0p1Ey3KJPZXYhT6jg==
+releaseDate: '2026-12-10T21:53:45.985Z'
+releaseNotes: >-
+  Impressão dos profissionais: somente serviços pagos e finalizados no período,
+  sem duplicar o mesmo item.

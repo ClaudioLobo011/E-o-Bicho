@@ -307,6 +307,11 @@ function desktopServiceDate(item = {}, fallback) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
 
+function desktopAppointmentOccurrenceKeys(appointment) {
+  return new Set((appointment.itens || []).map(item =>
+    desktopAppointmentItemDate(item, appointment.scheduledAt)?.toISOString()).filter(Boolean));
+}
+
 function appointmentForDesktop(appointment, occurrence = null) {
   const customer = appointment?.cliente && typeof appointment.cliente === 'object' ? appointment.cliente : null;
   const pet = appointment?.pet && typeof appointment.pet === 'object' ? appointment.pet : null;
@@ -318,6 +323,7 @@ function appointmentForDesktop(appointment, occurrence = null) {
     return {
       id: clean(service?._id || item?.servico || `${appointment._id}:service:${index}`),
       serviceId: clean(service?._id || item?.servico),
+      appointmentItemId: clean(item?._id),
       name: service?.nome || `Serviço ${index + 1}`,
       quantity: 1,
       unitPrice: Number(item?.valor ?? service?.valor ?? 0),
@@ -363,6 +369,7 @@ function appointmentForDesktop(appointment, occurrence = null) {
       : (appointment.valor || services.reduce((sum, item) => sum + Number(item.unitPrice || 0), 0) + clinicalProducts.reduce((sum, item) => sum + Number(item.total || 0), 0))),
     status,
     paid: Boolean(appointment.pago),
+    commissionPaymentRequiresOccurrence: desktopAppointmentOccurrenceKeys(appointment).size > 1,
     saleCode: appointment.codigoVenda || '',
     notes: appointment.observacoes || '',
     version: Number(appointment.version || 1),
@@ -2102,6 +2109,7 @@ router.get('/agenda/commission-report', authenticateHost, async (req, res) => {
   const [appointments, config] = await Promise.all([
     Appointment.find({
       store: req.desktopHost.empresa,
+      pago: true,
       $or: [{ scheduledAt: { $gte: start, $lt: end } }, { 'itens.data': day }],
     })
       .sort({ scheduledAt: 1, _id: 1 })
@@ -2113,18 +2121,49 @@ router.get('/agenda/commission-report', authenticateHost, async (req, res) => {
     ProfessionalCommissionConfig.findOne({ user: professionalId }).select('groupRules serviceRules weekdayRules history effectiveFrom revision').lean(),
   ]);
 
+  // The sale marks pago at the parent level even if it only paid for one
+  // occurrence. A processed sale must identify the occurrence (or whole parent)
+  // before a multi-occurrence appointment can contribute to this report.
+  const recurring = new Set(appointments.filter(row => desktopAppointmentOccurrenceKeys(row).size > 1).map(row => String(row._id)));
+  const saleCodes = [...new Set(appointments.filter(row => recurring.has(String(row._id))).map(row => clean(row.codigoVenda)).filter(Boolean))];
+  const paymentRefs = new Map();
+  if (saleCodes.length) {
+    const receipts = await PdvDesktopEvent.find({ empresa: req.desktopHost.empresa, status: 'processed',
+      type: { $in: ['sale.completed', 'delivery.finalized'] }, 'payload.saleCode': { $in: saleCodes } })
+      .select('payload.saleCode payload.appointmentId payload.appointmentIds').lean();
+    for (const { payload = {} } of receipts) {
+      const code = clean(payload.saleCode);
+      const refs = paymentRefs.get(code) || new Set();
+      for (const ref of [payload.appointmentId, ...(Array.isArray(payload.appointmentIds) ? payload.appointmentIds : [])]) {
+        if (clean(ref)) refs.add(clean(ref));
+      }
+      paymentRefs.set(code, refs);
+    }
+  }
+
   const fallbackPercent = Number(professional.userGroup?.comissaoServicoPercent || 0);
   const groupedRows = new Map();
+  const seenItems = new Set();
+  const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
 
   appointments.forEach((appointment) => {
+    const appointmentId = String(appointment._id);
+    const refs = paymentRefs.get(clean(appointment.codigoVenda));
+    const aliases = [appointmentId, appointment.clientMutationId && `local:${appointment.clientMutationId}`].filter(Boolean);
     (Array.isArray(appointment.itens) ? appointment.itens : []).forEach((item) => {
       const assignedId = String(item.profissional || appointment.profissional || '');
       const status = clean(item.status || appointment.status).toLowerCase();
       const scheduledAt = desktopAppointmentItemDate(item, appointment.scheduledAt);
-      const itemDay = scheduledAt ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(scheduledAt) : '';
+      const itemDay = scheduledAt ? dayFormat.format(scheduledAt) : '';
       if (assignedId !== professionalId || status !== 'finalizado' || itemDay !== day) return;
 
       const serviceId = String(item.servico?._id || item.servico || '');
+      const at = scheduledAt.toISOString();
+      if (recurring.has(appointmentId) && !aliases.some(id => refs?.has(id) || refs?.has(`${id}:occurrence:${at}`))) return;
+      const identity = item._id ? `${appointmentId}:item:${item._id}` :
+        JSON.stringify([appointmentId, at, serviceId, assignedId, item.valor]);
+      if (seenItems.has(identity)) return;
+      seenItems.add(identity);
       const groupId = String(item.servico?.grupo?._id || item.servico?.grupo || '');
       const commissionRule = resolveServiceCommission({ professionalCommission: config, serviceDate: item.data || itemDay, serviceId, groupId,
         servicePercent: item.servico?.comissaoPercent, groupPercent: item.servico?.grupo?.comissaoPercent, itemPercent: item.comissaoPercent, fallbackPercent });
@@ -2133,6 +2172,7 @@ router.get('/agenda/commission-report', authenticateHost, async (req, res) => {
       const key = `${appointment._id}:${scheduledAt ? scheduledAt.toISOString() : day}`;
       const current = groupedRows.get(key) || {
         appointmentId: key,
+        sourceAppointmentId: appointmentId,
         petName: clean(appointment.pet?.nome) || 'Pet',
         customerName: userName(appointment.cliente) || 'Cliente',
         scheduledAt: scheduledAt || appointment.scheduledAt,
@@ -2151,7 +2191,7 @@ router.get('/agenda/commission-report', authenticateHost, async (req, res) => {
     .sort((left, right) => new Date(left.scheduledAt) - new Date(right.scheduledAt));
   const total = Math.round((rows.reduce((sum, row) => sum + row.commission, 0) + Number.EPSILON) * 100) / 100;
   return res.json({
-    report: { date: day, professionalId, professionalName: userName(professional), rows, total, calculationBasis: "finalized_services", paymentNotice: "Estimativa de serviços finalizados. O fechamento exige pagamento confirmado." },
+    report: { date: day, professionalId, professionalName: userName(professional), rows, total, calculationBasis: 'paid_finalized_services', paymentNotice: 'Somente serviços pagos e finalizados no período.' },
     source: 'professional_commission_config',
     generatedAt: new Date().toISOString(),
   });
