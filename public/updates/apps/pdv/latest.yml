@@ -1,12 +1,12 @@
-version: 1.0.28
+version: 1.0.29
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.28/PDV-1.0.28-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.29/PDV-1.0.29-Atualizacao.exe
     sha512: >-
-      D0yJptfumawh2FU2tyAyFpht3s7Brqmq2eReHrPnQ/hkRAbSwgOJ4MGiZzeKY4P/kkKLTe/f8+IJUQEIsq5kdA==
-    size: 103108198
+      Tr8eyqlT4FXY+Zh1JkPzKB5h4TdsycFtcZogaOHEpICqiKIwDDJytFtPMdbul3Red5PZP7oMlJrBIuPDbVWT9w==
+    size: 103031328
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.28/PDV-1.0.28-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.29/PDV-1.0.29-Atualizacao.exe
 sha512: >-
-  D0yJptfumawh2FU2tyAyFpht3s7Brqmq2eReHrPnQ/hkRAbSwgOJ4MGiZzeKY4P/kkKLTe/f8+IJUQEIsq5kdA==
-releaseDate: '2026-12-09T20:36:19.017Z'
+  Tr8eyqlT4FXY+Zh1JkPzKB5h4TdsycFtcZogaOHEpICqiKIwDDJytFtPMdbul3Red5PZP7oMlJrBIuPDbVWT9w==
+releaseDate: '2026-12-10T14:38:20.569Z'
