@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cadastro de Raças</title>
+  <link rel="stylesheet" href="/src/output.css">
+  <link rel="stylesheet" href="/scripts/admin/admin-pet-catalog.css">
+</head>
+<body class="admin-v2">
+  <div id="admin-header-placeholder"></div>
+  <aside><div id="admin-sidebar-placeholder"></div></aside>
+  <main class="pet-catalog-workspace">
+    <header><h1>Cadastro de Raças</h1><a href="/pages/admin/admin-tipos-de-animal.html">Cadastro de Tipo de Animal</a></header>
+    <form id="catalog-form" data-kind="breeds">
+      <label>Cod<input name="code" type="number" min="1" placeholder="Buscar por código"></label>
+      <label>Nome<input name="name" maxlength="120" required></label>
+      <label>Tipo<select name="type" required></select></label>
+      <label>Porte<select name="size"></select></label>
+      <section class="pet-catalog-table">
+        <div class="pet-catalog-filter"><label>Buscar na lista<input type="search" id="catalog-filter" placeholder="Nome, código, tipo ou porte"></label><span id="catalog-count" aria-live="polite"></span></div>
+        <div class="pet-catalog-scroll" tabindex="0" role="region" aria-label="Registros cadastrados">
+          <table><thead><tr><th scope="col"><button type="button" data-sort="code">Cod</button></th><th scope="col"><button type="button" data-sort="name">Nome</button></th><th scope="col"><button type="button" data-sort="typeLabel">Tipo</button></th><th scope="col"><button type="button" data-sort="sizeLabel">Porte</button></th></tr></thead><tbody id="catalog-rows"></tbody></table>
+        </div>
+      </section>
+      <footer>
+        <p id="catalog-status" role="status">Carregando catálogo...</p>
+        <button id="catalog-new" type="button">Novo cadastro</button>
+        <button type="submit" disabled>Salvar</button>
+      </footer>
+    </form>
+  </main>
+  <div id="modal-placeholder"></div>
+  <div id="confirm-modal-placeholder"></div>
+  <div id="admin-footer-placeholder"></div>
+  <script>var basePath = '../../';</script>
+  <script src="/scripts/core/config.js"></script>
+  <script src="/scripts/core/ui.js"></script>
+  <script src="/scripts/core/main.js"></script>
+  <script src="/scripts/admin/admin.js"></script>
+  <script src="/scripts/pet-catalog.js"></script>
+  <script src="/scripts/admin/admin-pet-catalog.js"></script>
+</body>
+</html>

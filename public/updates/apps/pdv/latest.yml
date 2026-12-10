@@ -1,12 +1,12 @@
-version: 1.0.26
+version: 1.0.28
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.26/PDV-1.0.26-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.28/PDV-1.0.28-Atualizacao.exe
     sha512: >-
-      A3omgB6CWSI7EpeF27CJWvJsI4jFAAz3BsNbXnG61XFfsqvaPApiQor7p2V2V/H+FpNm1FLWrV/U4F9F4FzvAw==
-    size: 103012902
+      D0yJptfumawh2FU2tyAyFpht3s7Brqmq2eReHrPnQ/hkRAbSwgOJ4MGiZzeKY4P/kkKLTe/f8+IJUQEIsq5kdA==
+    size: 103108198
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.26/PDV-1.0.26-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.28/PDV-1.0.28-Atualizacao.exe
 sha512: >-
-  A3omgB6CWSI7EpeF27CJWvJsI4jFAAz3BsNbXnG61XFfsqvaPApiQor7p2V2V/H+FpNm1FLWrV/U4F9F4FzvAw==
-releaseDate: '2026-12-08T18:36:14.812Z'
+  D0yJptfumawh2FU2tyAyFpht3s7Brqmq2eReHrPnQ/hkRAbSwgOJ4MGiZzeKY4P/kkKLTe/f8+IJUQEIsq5kdA==
+releaseDate: '2026-12-09T20:36:19.017Z'

@@ -1,0 +1,12 @@
+version: 1.0.2
+files:
+  - url: >-
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/fiscal-1.0.2/Fiscal-1.0.2-Atualizacao.exe
+    sha512: >-
+      4htmbNhuKuERFXGmA0JmNIT1mZI1OzcqCb3/5Qrc3mb/AJ1K1SFr6LSGBkAs6klJbPFY5BaerRxNRIhZB/q7aQ==
+    size: 102651234
+path: >-
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/fiscal-1.0.2/Fiscal-1.0.2-Atualizacao.exe
+sha512: >-
+  4htmbNhuKuERFXGmA0JmNIT1mZI1OzcqCb3/5Qrc3mb/AJ1K1SFr6LSGBkAs6klJbPFY5BaerRxNRIhZB/q7aQ==
+releaseDate: '2026-12-10T03:50:04.903Z'

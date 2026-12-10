@@ -1,12 +1,12 @@
-version: 1.0.10
+version: 1.0.17
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/retaguarda-1.0.10/Retaguarda-1.0.10-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/retaguarda-1.0.17/Retaguarda-1.0.17-Atualizacao.exe
     sha512: >-
-      p+GptHiytd4q5BJsqhqZX8puxgIm9v9o8KGt+K8MraFAj+ckhB4rz7R4hQwM5AUVFtIUIViyCaXvAzCcYjCalA==
-    size: 104017793
+      E7ewe/S9HxyGVKO6e8Skr0w3LW3EuP1LLR9uuxjPbRE6i3wHLTbplPaoHtEZadSLpXdfYn244KU64AbPoM5mgw==
+    size: 104121526
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/retaguarda-1.0.10/Retaguarda-1.0.10-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/retaguarda-1.0.17/Retaguarda-1.0.17-Atualizacao.exe
 sha512: >-
-  p+GptHiytd4q5BJsqhqZX8puxgIm9v9o8KGt+K8MraFAj+ckhB4rz7R4hQwM5AUVFtIUIViyCaXvAzCcYjCalA==
-releaseDate: '2026-12-08T18:38:47.322Z'
+  E7ewe/S9HxyGVKO6e8Skr0w3LW3EuP1LLR9uuxjPbRE6i3wHLTbplPaoHtEZadSLpXdfYn244KU64AbPoM5mgw==
+releaseDate: '2026-12-09T20:37:27.212Z'

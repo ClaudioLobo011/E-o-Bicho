@@ -372,16 +372,6 @@
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .trim().toLowerCase();
 
-    const normalizePorteLabel = (value) => {
-      const key = normalizeText(value);
-      if (key.startsWith('mini')) return 'mini';
-      if (key.startsWith('peq')) return 'pequeno';
-      if (key.startsWith('med')) return 'medio';
-      if (key.startsWith('gra')) return 'grande';
-      if (key.startsWith('gig')) return 'gigante';
-      return '';
-    };
-
     function fixEncoding(value) {
       if (value == null) return value;
       const text = String(value);
@@ -396,154 +386,8 @@
     }
 
     async function loadSpeciesMap() {
-      if (petAutocomplete.speciesMap) return petAutocomplete.speciesMap;
-      const base = window.basePath || '../';
-      const jsonUrl = `${base}data/racas.json`;
-      const legacyUrl = `${base}data/Racas-leitura.js`;
-
-      const cleanList = (body) => body.split(/\n+/)
-        .map((line) => line.trim())
-        .filter((line) => line && !line.startsWith('//') && line !== '...')
-        .map((line) => line.replace(/\*.*?\*/g, ''))
-        .map((line) => line.replace(/\s*\(duplicata.*$/i, ''))
-        .map((line) => line.replace(/\s*[—-].*$/, '').replace(/\s*-\s*registro.*$/i, ''));
-
-      const buildFromJson = (payload) => {
-        if (!payload || typeof payload !== 'object') throw new Error('payload inválido');
-        const species = {};
-        const dogPayload = payload.cachorro || {};
-        const portes = dogPayload.portes || {};
-        const dogMap = {
-          mini: Array.from(new Set(portes.mini || [])),
-          pequeno: Array.from(new Set(portes.pequeno || [])),
-          medio: Array.from(new Set(portes.medio || [])),
-          grande: Array.from(new Set(portes.grande || [])),
-          gigante: Array.from(new Set(portes.gigante || [])),
-        };
-        const dogAll = Array.from(new Set([
-          ...(Array.isArray(dogPayload.all) ? dogPayload.all : []),
-          ...dogMap.mini,
-          ...dogMap.pequeno,
-          ...dogMap.medio,
-          ...dogMap.grande,
-          ...dogMap.gigante,
-        ]));
-        const dogLookup = {};
-        const dogMapPayload = dogPayload.map || {};
-        dogAll.forEach((nome) => {
-          const normalized = normalizeText(nome);
-          const porte = dogMapPayload[normalized] || dogMapPayload[nome]
-            || (dogMap.mini.includes(nome) ? 'mini'
-              : dogMap.pequeno.includes(nome) ? 'pequeno'
-                : dogMap.medio.includes(nome) ? 'medio'
-                  : dogMap.grande.includes(nome) ? 'grande'
-                    : 'gigante');
-          dogLookup[normalized] = porte;
-        });
-        species.cachorro = { portes: dogMap, all: dogAll, map: dogLookup };
-
-        const simples = ['gato', 'passaro', 'peixe', 'roedor', 'lagarto', 'tartaruga'];
-        simples.forEach((tipo) => {
-          const arr = Array.isArray(payload[tipo]) ? payload[tipo] : [];
-          species[tipo] = Array.from(new Set(arr.filter(Boolean)));
-        });
-        return species;
-      };
-
-      const buildFromLegacy = (text) => {
-        if (!text) throw new Error('conteúdo vazio');
-        const species = {};
-        const dogMap = { mini: [], pequeno: [], medio: [], grande: [], gigante: [] };
-        const reDogGlobal = /porte[_\s-]?(mini|pequeno|medio|grande|gigante)\s*{([\s\S]*?)}\s*/gi;
-        let match;
-        while ((match = reDogGlobal.exec(text))) {
-          const key = match[1].toLowerCase();
-          const list = cleanList(match[2]);
-          dogMap[key] = Array.from(new Set(list));
-        }
-        const dogAll = Array.from(new Set([
-          ...dogMap.mini, ...dogMap.pequeno, ...dogMap.medio, ...dogMap.grande, ...dogMap.gigante,
-        ]));
-        const dogLookup = {};
-        dogAll.forEach((nome) => {
-          const normalized = normalizeText(nome);
-          dogLookup[normalized] = dogMap.mini.includes(nome) ? 'mini'
-            : dogMap.pequeno.includes(nome) ? 'pequeno'
-              : dogMap.medio.includes(nome) ? 'medio'
-                : dogMap.grande.includes(nome) ? 'grande'
-                  : 'gigante';
-        });
-        species.cachorro = { portes: dogMap, all: dogAll, map: dogLookup };
-
-        const simpleSpecies = ['gatos', 'gato', 'passaros', 'passaro', 'peixes', 'peixe', 'roedores', 'roedor', 'lagartos', 'lagarto', 'tartarugas', 'tartaruga'];
-        simpleSpecies.forEach((sp) => {
-          const result = new RegExp(`${sp}\\s*{([\\s\\S]*?)}`, 'i').exec(text);
-          if (!result) return;
-          const list = cleanList(result[1]);
-          const singular = /roedores$/i.test(sp) ? 'roedor'
-            : /gatos$/i.test(sp) ? 'gato'
-              : /passaros$/i.test(sp) ? 'passaro'
-                : /peixes$/i.test(sp) ? 'peixe'
-                  : /lagartos$/i.test(sp) ? 'lagarto'
-                    : /tartarugas$/i.test(sp) ? 'tartaruga'
-                      : sp.replace(/s$/, '');
-          species[singular] = Array.from(new Set(list));
-        });
-        return species;
-      };
-
-      try {
-        const response = await fetch(jsonUrl, { headers: { Accept: 'application/json' } });
-        if (response.ok) {
-          petAutocomplete.speciesMap = buildFromJson(await response.json());
-          return petAutocomplete.speciesMap;
-        }
-        if (response.status && response.status !== 404) {
-          console.warn('clientes: falha ao obter racas.json', response.status);
-        }
-      } catch (error) {
-        console.warn('clientes: erro ao ler racas.json', error);
-      }
-
-      try {
-        const response = await fetch(legacyUrl);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const text = await response.text();
-        petAutocomplete.speciesMap = buildFromLegacy(text);
-        return petAutocomplete.speciesMap;
-      } catch (error) {
-        console.warn('clientes: falha ao carregar Racas-leitura.js', error);
-        petAutocomplete.speciesMap = null;
-        return null;
-      }
-    }
-
-    function ensurePetTypeOptions() {
-      const select = elements.pets.tipo;
-      if (!select) return;
-      const desired = [
-        ['cachorro', 'Cachorro'],
-        ['gato', 'Gato'],
-        ['passaro', 'Pássaro'],
-        ['peixe', 'Peixe'],
-        ['roedor', 'Roedor'],
-        ['lagarto', 'Lagarto'],
-        ['tartaruga', 'Tartaruga'],
-      ];
-      const existing = new Set(Array.from(select.options).map((opt) => (opt.value || '').toLowerCase()));
-      desired.forEach(([value, label]) => {
-        if (!existing.has(value)) {
-          const option = document.createElement('option');
-          option.value = value;
-          option.textContent = label;
-          select.appendChild(option);
-        }
-      });
-      Array.from(select.options).forEach((opt) => {
-        if ((opt.value || '').toLowerCase() === 'passaro') {
-          opt.textContent = 'Pássaro';
-        }
-      });
+      petAutocomplete.speciesMap = await PetCatalog.load();
+      PetCatalog.fillTypes(elements.pets.tipo, petAutocomplete.speciesMap);
     }
 
     function normalizePetStaticLabels() {
@@ -702,110 +546,19 @@
       select.value = raw;
     }
 
-    function setPorteFromBreedIfDog() {
-      const porteSelect = elements.pets.porte;
-      const tipoSelect = elements.pets.tipo;
-      const racaInput = elements.pets.raca;
-      if (!porteSelect || !tipoSelect || !racaInput) return;
-      const isDog = normalizeText(tipoSelect.value) === 'cachorro';
-      if (!isDog) return;
-      const map = petAutocomplete.speciesMap?.cachorro?.map;
-      if (!map) return;
-      const breedKey = normalizeText(racaInput.value);
-      const desired = map[breedKey] || 'medio';
-      const match = Array.from(porteSelect.options).find((opt) => normalizePorteLabel(opt.textContent) === desired);
-      if (match) {
-        porteSelect.value = match.value || match.textContent;
-      }
-    }
-
-    function inferPetTypeFromBreed(breedValue) {
-      const speciesMap = petAutocomplete.speciesMap;
-      const breedKey = normalizeText(breedValue);
-      if (!speciesMap || !breedKey) return '';
-
-      const dogBreeds = speciesMap?.cachorro?.all || [];
-      if (dogBreeds.some((item) => normalizeText(item) === breedKey)) {
-        return 'cachorro';
-      }
-
-      const simpleTypes = ['gato', 'passaro', 'peixe', 'roedor', 'lagarto', 'tartaruga'];
-      for (const type of simpleTypes) {
-        const list = speciesMap?.[type] || [];
-        if (list.some((item) => normalizeText(item) === breedKey)) {
-          return type;
-        }
-      }
-
-      return '';
-    }
-
     async function applyTypeFromBreed() {
-      const tipoSelect = elements.pets.tipo;
-      const racaInput = elements.pets.raca;
-      if (!tipoSelect || !racaInput) return;
-
-      const rawBreed = racaInput.value;
-      if (!normalizeText(rawBreed)) return;
-
       await loadSpeciesMap().catch(() => {});
-      const inferredType = inferPetTypeFromBreed(rawBreed);
-      if (!inferredType) return;
-
-      const currentType = normalizeText(tipoSelect.value);
-      if (currentType !== inferredType) {
-        setSelectValue(tipoSelect, inferredType);
-        await updateBreedOptions();
-      }
-
-      syncPorteDisabled();
-      setPorteFromBreedIfDog();
-    }
-
-    function syncPorteDisabled() {
-      const porteSelect = elements.pets.porte;
-      const tipoSelect = elements.pets.tipo;
-      if (!porteSelect || !tipoSelect) return;
-      const isDog = normalizeText(tipoSelect.value) === 'cachorro';
-      porteSelect.disabled = !isDog;
-      if (isDog) {
-        setPorteFromBreedIfDog();
-      } else {
-        const noneOption = Array.from(porteSelect.options).find((opt) => (opt.textContent || '').toLowerCase().includes('sem porte'));
-        if (noneOption && !porteSelect.value) {
-          porteSelect.value = noneOption.value || noneOption.textContent;
-        }
-      }
+      const { tipo, raca, porte } = elements.pets;
+      PetCatalog.applyBreed(petAutocomplete.speciesMap, raca?.value, tipo, porte);
+      await updateBreedOptions();
     }
 
     async function updateBreedOptions() {
       const tipoSelect = elements.pets.tipo;
       const racaInput = elements.pets.raca;
       if (!tipoSelect || !racaInput) return;
-      const selectedType = normalizeText(tipoSelect.value);
       await loadSpeciesMap().catch(() => {});
-      let breeds = [];
-      if (selectedType === 'cachorro') {
-        breeds = (petAutocomplete.speciesMap?.cachorro?.all || []).slice();
-      } else if (selectedType === 'gato') {
-        breeds = (petAutocomplete.speciesMap?.gato || petAutocomplete.speciesMap?.gatos || []).slice();
-      } else if (selectedType === 'passaro') {
-        breeds = (petAutocomplete.speciesMap?.passaro || petAutocomplete.speciesMap?.passaros || []).slice();
-      } else if (['peixe', 'roedor', 'lagarto', 'tartaruga'].includes(selectedType)) {
-        breeds = (petAutocomplete.speciesMap?.[selectedType] || []).slice();
-      } else {
-        const allBreeds = [
-          ...(petAutocomplete.speciesMap?.cachorro?.all || []),
-          ...(petAutocomplete.speciesMap?.gato || petAutocomplete.speciesMap?.gatos || []),
-          ...(petAutocomplete.speciesMap?.passaro || petAutocomplete.speciesMap?.passaros || []),
-          ...(petAutocomplete.speciesMap?.peixe || []),
-          ...(petAutocomplete.speciesMap?.roedor || []),
-          ...(petAutocomplete.speciesMap?.lagarto || []),
-          ...(petAutocomplete.speciesMap?.tartaruga || []),
-        ];
-        breeds = Array.from(new Set(allBreeds));
-      }
-      breeds = breeds.map((item) => fixEncoding(item)).sort((a, b) => a.localeCompare(b));
+      const breeds = PetCatalog.names(petAutocomplete.speciesMap, tipoSelect.value);
 
       if (racaInput) {
         racaInput.setAttribute('autocomplete', 'off');
@@ -835,11 +588,10 @@
     }
 
     function refreshPetFormOptions() {
-      ensurePetTypeOptions();
       normalizePetStaticLabels();
       updateBreedOptions().then(() => {
-        syncPorteDisabled();
-        setPorteFromBreedIfDog();
+
+
       });
     }
 
@@ -1989,8 +1741,8 @@
     if (elements.pets.tipo) {
       elements.pets.tipo.addEventListener('change', async () => {
         await updateBreedOptions();
-        syncPorteDisabled();
-        setPorteFromBreedIfDog();
+
+
       });
     }
 
@@ -2059,7 +1811,7 @@
           elements.pets.codigo.value = (pet.codigo || pet.codigoPet || '').toString();
         }
         elements.pets.nome.value = fixEncoding(pet.nome || '');
-        setSelectValue(elements.pets.tipo, pet.tipo || '');
+        PetCatalog.selectValue(elements.pets.tipo, pet.tipo || '');
         await updateBreedOptions();
         elements.pets.raca.value = fixEncoding(pet.raca || '');
         setSelectValue(elements.pets.porte, pet.porte || '');
@@ -2078,8 +1830,8 @@
         }
         elements.btnPetCancelar.classList.remove('hidden');
         elements.btnPetSalvar.textContent = 'Atualizar pet';
-        syncPorteDisabled();
-        setPorteFromBreedIfDog();
+
+
         switchTab('animais');
       } else if (action === 'remover-pet') {
         removerPet(id);

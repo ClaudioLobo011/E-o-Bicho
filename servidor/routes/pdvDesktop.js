@@ -1649,6 +1649,32 @@ router.post('/operator-login', authenticateHost, async (req, res) => {
   });
 });
 
+router.get('/pet-catalog', authenticateHost, async (_req, res, next) => {
+  try {
+    const catalog = require('../services/petCatalog');
+    return res.set('Cache-Control', 'no-store').json(await catalog.load());
+  } catch (error) { return next(error); }
+});
+
+router.get('/operator-action-policy', authenticateHost, async (req, res) => {
+  const policy = require('../services/desktopActionPolicy');
+  return res.json({ configured: await policy.configured(req.desktopHost.empresa) });
+});
+
+router.get('/operator-action-policy/:operatorId', authenticateHost, async (req, res) => {
+  const { operatorId } = req.params;
+  if (!mongoose.isValidObjectId(operatorId)) return res.status(400).json({ message: 'Operador inválido.' });
+  const user = await User.findById(operatorId).select('role userGroup empresaPrincipal empresaContratual empresas situacao dataDemissao webAccountStatus masterIdentity').lean();
+  const storeId = req.desktopHost.empresa;
+  if (!desktopOperatorIsActive(user) || !desktopOperatorCanAccessCompany(user, storeId)) {
+    return res.status(403).json({ message: 'O operador não possui acesso a esta loja.' });
+  }
+  const policy = require('../services/desktopActionPolicy');
+  // The support identity still requires the existing online master login on the host.
+  const rules = user.masterIdentity ? {} : policy.readable(await policy.effective(storeId, user.userGroup));
+  return res.json({ operatorId, storeId: String(storeId), rules });
+});
+
 router.post('/operator-statuses', authenticateHost, async (req, res) => {
   const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(clean).filter((id) => mongoose.Types.ObjectId.isValid(id)))].slice(0, 500);
   if (!ids.length) return res.json({ statuses: [] });

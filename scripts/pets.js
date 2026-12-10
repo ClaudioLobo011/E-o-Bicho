@@ -80,223 +80,15 @@
     }
 
     async function loadSpeciesMap() {
-      if (SPECIES_MAP) return SPECIES_MAP;
-      const base = window.basePath || "../";
-      const jsonUrl = window.CATALOG_PREVIEW
-        ? "/scripts/storefront/pet-racas.json"
-        : base + "data/racas.json";
-      const legacyUrl = base + "data/Racas-leitura.js";
-
-      const cleanList = (body) =>
-        body
-          .split(/\n+/)
-          .map((x) => x.trim())
-          .filter((x) => x && !x.startsWith("//") && x !== "...")
-          .map((x) => x.replace(/\*.*?\*/g, ""))
-          .map((x) => x.replace(/\s*\(duplicata.*$/i, ""))
-          .map((x) =>
-            x.replace(/\s*[—-].*$/, "").replace(/\s*-\s*registro.*$/i, ""),
-          );
-
-      const buildFromJson = (payload) => {
-        if (!payload || typeof payload !== "object")
-          throw new Error("payload inválido");
-        const species = {};
-        const dogPayload = payload.cachorro || {};
-        const portes = dogPayload.portes || {};
-        const dogMap = {
-          mini: Array.from(new Set(portes.mini || [])),
-          pequeno: Array.from(new Set(portes.pequeno || [])),
-          medio: Array.from(new Set(portes.medio || [])),
-          grande: Array.from(new Set(portes.grande || [])),
-          gigante: Array.from(new Set(portes.gigante || [])),
-        };
-        const dogAll = Array.from(
-          new Set(
-            dogPayload.all || [
-              ...dogMap.mini,
-              ...dogMap.pequeno,
-              ...dogMap.medio,
-              ...dogMap.grande,
-              ...dogMap.gigante,
-            ],
-          ),
-        );
-        const dogLookup = {};
-        const dogMapPayload = dogPayload.map || {};
-        dogAll.forEach((nome) => {
-          const normalized = norm(nome);
-          const porte =
-            dogMapPayload[normalized] ||
-            dogMapPayload[nome] ||
-            (dogMap.mini.includes(nome)
-              ? "mini"
-              : dogMap.pequeno.includes(nome)
-                ? "pequeno"
-                : dogMap.medio.includes(nome)
-                  ? "medio"
-                  : dogMap.grande.includes(nome)
-                    ? "grande"
-                    : "gigante");
-          dogLookup[normalized] = porte;
-        });
-        species.cachorro = { portes: dogMap, all: dogAll, map: dogLookup };
-
-        const simples = [
-          "gato",
-          "passaro",
-          "peixe",
-          "roedor",
-          "lagarto",
-          "tartaruga",
-        ];
-        simples.forEach((tipo) => {
-          const arr = Array.isArray(payload[tipo]) ? payload[tipo] : [];
-          species[tipo] = Array.from(new Set(arr.filter(Boolean)));
-        });
-        return species;
-      };
-
-      const buildFromLegacy = (txt) => {
-        if (!txt) throw new Error("conteúdo vazio");
-        const species = {};
-        let dogMap = {
-          mini: [],
-          pequeno: [],
-          medio: [],
-          grande: [],
-          gigante: [],
-        };
-        const reDogGlobal =
-          /porte[_\s-]?(mini|pequeno|medio|grande|gigante)\s*{([\s\S]*?)}\s*/gi;
-        let m;
-        while ((m = reDogGlobal.exec(txt))) {
-          const key = m[1].toLowerCase();
-          const list = cleanList(m[2]);
-          dogMap[key] = Array.from(new Set(list));
-        }
-        const dogAll = Array.from(
-          new Set([
-            ...dogMap.mini,
-            ...dogMap.pequeno,
-            ...dogMap.medio,
-            ...dogMap.grande,
-            ...dogMap.gigante,
-          ]),
-        );
-        const dogLookup = {};
-        dogAll.forEach((n) => {
-          const k = norm(n);
-          dogLookup[k] = dogMap.mini.includes(n)
-            ? "mini"
-            : dogMap.pequeno.includes(n)
-              ? "pequeno"
-              : dogMap.medio.includes(n)
-                ? "medio"
-                : dogMap.grande.includes(n)
-                  ? "grande"
-                  : "gigante";
-        });
-        species.cachorro = { portes: dogMap, all: dogAll, map: dogLookup };
-
-        const simpleSpecies = [
-          "gatos",
-          "gato",
-          "passaros",
-          "passaro",
-          "peixes",
-          "peixe",
-          "roedores",
-          "roedor",
-          "lagartos",
-          "lagarto",
-          "tartarugas",
-          "tartaruga",
-        ];
-        for (const sp of simpleSpecies) {
-          const match = new RegExp(sp + "\\s*{([\\s\\S]*?)}", "i").exec(txt);
-          if (!match) continue;
-          const list = cleanList(match[1]);
-          const singular = /roedores$/i.test(sp)
-            ? "roedor"
-            : /gatos$/i.test(sp)
-              ? "gato"
-              : /passaros$/i.test(sp)
-                ? "passaro"
-                : /peixes$/i.test(sp)
-                  ? "peixe"
-                  : /lagartos$/i.test(sp)
-                    ? "lagarto"
-                    : /tartarugas$/i.test(sp)
-                      ? "tartaruga"
-                      : sp.replace(/s$/, "");
-          species[singular] = Array.from(new Set(list));
-        }
-        return species;
-      };
-
-      try {
-        const res = await fetch(jsonUrl, {
-          headers: { Accept: "application/json" },
-        });
-        if (res.ok) {
-          SPECIES_MAP = buildFromJson(await res.json());
-          return SPECIES_MAP;
-        }
-        if (res.status && res.status !== 404) {
-          console.warn("pets: falha ao obter racas.json", res.status);
-        }
-      } catch (err) {
-        console.warn("pets: erro ao ler racas.json", err);
-      }
-
-      try {
-        const res = await fetch(legacyUrl);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const txt = await res.text();
-        SPECIES_MAP = buildFromLegacy(txt);
-        return SPECIES_MAP;
-      } catch (e) {
-        console.warn("Falha ao ler Racas-leitura.js", e);
-        SPECIES_MAP = null;
-        return null;
-      }
+      SPECIES_MAP = await PetCatalog.load(window.CATALOG_PREVIEW
+        ? { url: null, fallback: '/scripts/storefront/pet-racas.json' } : {});
+      PetCatalog.fillTypes(petTypeSelect, SPECIES_MAP);
     }
 
-    function setPorteFromBreedIfDog() {
-      if (!porteSelect) return;
-      const isDog = petTypeSelect && norm(petTypeSelect.value) === "cachorro";
-      if (!isDog) return;
-      const map = SPECIES_MAP?.cachorro?.map;
-      const b = norm(breedInput?.value || "");
-      const k = map ? map[b] : null;
-      const desired = k || "medio";
-      // encontra a option pelo texto (normalizado)
-      const opts = Array.from(porteSelect.options || []);
-      const match = opts.find((o) => normSize(o.textContent) === desired);
-      if (match) porteSelect.value = match.value || match.textContent;
+    function applyBreedFields() {
+      PetCatalog.applyBreed(SPECIES_MAP, breedInput?.value, petTypeSelect, porteSelect);
     }
 
-    function syncPorteDisabled() {
-      if (!porteSelect) return;
-      const isDog = petTypeSelect && norm(petTypeSelect.value) === "cachorro";
-      // Nunca esconder; apenas bloquear com o valor apropriado
-      porteSelect.disabled = true;
-      if (isDog) {
-        setPorteFromBreedIfDog();
-      } else {
-        const none = Array.from(porteSelect.options).find((o) =>
-          (o.textContent || "").toLowerCase().includes("sem porte"),
-        );
-        if (none) porteSelect.value = none.value || none.textContent;
-      }
-    }
-
-    // --- Funções de Visibilidade do Formulário ---
-
-    let formReturnFocus = null,
-      formOverflow = null,
-      formFocusPending = false;
     function restoreFormFocus() {
       if (!formFocusPending || busy) return;
       const target = formReturnFocus?.isConnected ? formReturnFocus : addPetBtn;
@@ -334,7 +126,7 @@
       petForm.reset();
       hiddenPetIdInput.value = "";
       message("", true);
-      syncPorteDisabled();
+
       if (formOverflow) {
         document.documentElement.style.overflow = formOverflow.html;
         document.body.style.overflow = formOverflow.body;
@@ -389,36 +181,6 @@
     }
 
     // Garante que o select de tipos tenha todas as opções desejadas
-    function ensurePetTypeOptions() {
-      if (!petTypeSelect) return;
-      const want = [
-        ["cachorro", "Cachorro"],
-        ["gato", "Gato"],
-        ["passaro", "Pássaro"],
-        ["peixe", "Peixe"],
-        ["roedor", "Roedor"],
-        ["lagarto", "Lagarto"],
-        ["tartaruga", "Tartaruga"],
-      ];
-      const existing = new Set(
-        Array.from(petTypeSelect.options).map((o) =>
-          (o.value || "").toLowerCase(),
-        ),
-      );
-      for (const [val, label] of want) {
-        if (!existing.has(val)) {
-          const op = document.createElement("option");
-          op.value = val;
-          op.textContent = label;
-          petTypeSelect.appendChild(op);
-        }
-      }
-      Array.from(petTypeSelect.options).forEach((o) => {
-        if ((o.value || "").toLowerCase() === "passaro")
-          o.textContent = "Pássaro";
-      });
-    }
-
     const esc = (value) =>
       String(value ?? "").replace(
         /[&<>"']/g,
@@ -466,7 +228,7 @@
               value || (!loaded && ["add-pet-btn"].includes(el.id))),
         );
       if (!value) {
-        syncPorteDisabled();
+
         restoreFormFocus();
       }
       petForm.querySelector('[type="submit"]').textContent = value
@@ -505,15 +267,6 @@
         ? "Não informada"
         : d.toLocaleDateString("pt-BR", { timeZone: "UTC" });
     }
-    const speciesLabels = {
-      cachorro: "Cachorro",
-      gato: "Gato",
-      passaro: "Pássaro",
-      peixe: "Peixe",
-      roedor: "Roedor",
-      lagarto: "Lagarto",
-      tartaruga: "Tartaruga",
-    };
     function render() {
       $("pets-count").textContent = pets.length
         ? `${pets.length} ${pets.length === 1 ? "companheiro cadastrado" : "companheiros cadastrados"}`
@@ -521,7 +274,7 @@
       petsListContainer.innerHTML = pets
         .map(
           (pet) =>
-            `<article class="pet-card"><div class="pet-card-heading"><span class="pet-avatar" aria-hidden="true">♡</span><div><h2>${esc(fixEncoding(pet.nome) || "Pet sem nome")}</h2><span>${esc(speciesLabels[norm(pet.tipo)] || pet.tipo || "Espécie não informada")}</span></div></div><p class="pet-breed">${esc(fixEncoding(pet.raca) || "Raça não informada")}</p><div class="pet-tags"><span>${esc(pet.sexo || "Sexo não informado")}</span><span>${esc(pet.porte || "Porte não informado")}</span></div><details class="pet-information"><summary>Ver informações <span aria-hidden="true">⌄</span></summary><dl><div><dt>Nascimento</dt><dd>${esc(date(pet.dataNascimento))}</dd></div><div><dt>Cor</dt><dd>${esc((pet.cor ?? pet.pelagemCor) || "Não informada")}</dd></div><div><dt>Pelagem</dt><dd>${esc(pet.pelagem || "Não informada")}</dd></div><div><dt>Peso</dt><dd>${esc(pet.peso ?? "Não informado") || "Não informado"}</dd></div><div><dt>Microchip</dt><dd>${esc(pet.microchip || "Não informado")}</dd></div><div><dt>RGA</dt><dd>${esc(pet.rga || "Não informado")}</dd></div></dl></details><div class="pet-card-actions"><button type="button" data-pet-edit="${esc(pet._id)}" aria-label="Editar ${esc(pet.nome)}">Editar cadastro →</button><button type="button" data-pet-delete="${esc(pet._id)}" aria-label="Excluir cadastro de ${esc(pet.nome)}">Excluir</button></div></article>`,
+            `<article class="pet-card"><div class="pet-card-heading"><span class="pet-avatar" aria-hidden="true">♡</span><div><h2>${esc(fixEncoding(pet.nome) || "Pet sem nome")}</h2><span>${esc(PetCatalog.label(SPECIES_MAP, pet.tipo) || "Espécie não informada")}</span></div></div><p class="pet-breed">${esc(fixEncoding(pet.raca) || "Raça não informada")}</p><div class="pet-tags"><span>${esc(pet.sexo || "Sexo não informado")}</span><span>${esc(pet.porte || "Porte não informado")}</span></div><details class="pet-information"><summary>Ver informações <span aria-hidden="true">⌄</span></summary><dl><div><dt>Nascimento</dt><dd>${esc(date(pet.dataNascimento))}</dd></div><div><dt>Cor</dt><dd>${esc((pet.cor ?? pet.pelagemCor) || "Não informada")}</dd></div><div><dt>Pelagem</dt><dd>${esc(pet.pelagem || "Não informada")}</dd></div><div><dt>Peso</dt><dd>${esc(pet.peso ?? "Não informado") || "Não informado"}</dd></div><div><dt>Microchip</dt><dd>${esc(pet.microchip || "Não informado")}</dd></div><div><dt>RGA</dt><dd>${esc(pet.rga || "Não informado")}</dd></div></dl></details><div class="pet-card-actions"><button type="button" data-pet-edit="${esc(pet._id)}" aria-label="Editar ${esc(pet.nome)}">Editar cadastro →</button><button type="button" data-pet-delete="${esc(pet._id)}" aria-label="Excluir cadastro de ${esc(pet.nome)}">Excluir</button></div></article>`,
         )
         .join("");
       $("pets-empty").hidden = pets.length > 0;
@@ -706,7 +459,7 @@
         message("Entre novamente e atualize a lista para continuar.", true);
         return;
       }
-      syncPorteDisabled();
+
       const data = Object.fromEntries(new FormData(petForm).entries());
       data.pet_porte = porteSelect.value;
       if (
@@ -789,27 +542,8 @@
 
     async function updateBreedOptions() {
       if (!petTypeSelect || !breedInput) return;
-      const selectedType = petTypeSelect.value;
       await loadSpeciesMap().catch(() => {});
-      let breeds = [];
-      const typeKey = norm(selectedType);
-
-      if (typeKey === "cachorro") {
-        breeds = (SPECIES_MAP?.cachorro?.all || []).slice();
-      } else if (typeKey === "gato") {
-        breeds = (SPECIES_MAP?.gato || SPECIES_MAP?.gatos || []).slice();
-      } else if (typeKey === "passaro") {
-        breeds = (SPECIES_MAP?.passaro || SPECIES_MAP?.passaros || []).slice();
-      } else if (
-        ["peixe", "roedor", "lagarto", "tartaruga"].includes(typeKey)
-      ) {
-        breeds = (SPECIES_MAP?.[typeKey] || []).slice();
-      } else {
-        breeds = [];
-      }
-
-      if (typeKey !== norm(petTypeSelect.value)) return;
-      breeds = breeds.map(fixEncoding).sort((a, b) => a.localeCompare(b));
+      const breeds = PetCatalog.names(SPECIES_MAP, petTypeSelect.value);
 
       if (typeof Awesomplete !== "function") {
         let list = document.getElementById("pet-breed-suggestions");
@@ -848,9 +582,9 @@
         petForm.reset();
         hiddenPetIdInput.value = "";
         await updateBreedOptions();
-        syncPorteDisabled();
+
         showForm();
-        ensurePetTypeOptions();
+
         normalizeStaticLabels();
       });
     if (cancelPetBtn)
@@ -860,29 +594,29 @@
     if (petTypeSelect)
       petTypeSelect.addEventListener("change", async () => {
         await updateBreedOptions();
-        syncPorteDisabled();
-        setPorteFromBreedIfDog();
+
+
       });
 
     // Atualiza porte ao escolher uma raÃƒÂ§a (para cachorro)
     if (breedInput) {
       breedInput.addEventListener("change", () =>
-        setTimeout(setPorteFromBreedIfDog, 0),
+        setTimeout(applyBreedFields, 0),
       );
       breedInput.addEventListener("blur", () =>
-        setTimeout(setPorteFromBreedIfDog, 0),
+        setTimeout(applyBreedFields, 0),
       );
       breedInput.addEventListener("awesomplete-selectcomplete", () =>
-        setTimeout(setPorteFromBreedIfDog, 0),
+        setTimeout(applyBreedFields, 0),
       );
     }
 
     // --- ExecuÃƒÂ§ÃƒÂ£o Inicial ---
     fetchAndDisplayPets();
-    ensurePetTypeOptions();
+
     normalizeStaticLabels();
-    updateBreedOptions();
-    syncPorteDisabled();
+    void updateBreedOptions().then(render);
+
   }
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", initializePets, {

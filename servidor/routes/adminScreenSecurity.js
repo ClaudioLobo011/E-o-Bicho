@@ -8,6 +8,7 @@ const UserGroup = require('../models/UserGroup');
 const requireAuth = require('../middlewares/requireAuth');
 const authorizeRoles = require('../middlewares/authorizeRoles');
 const { hasAdminMasterGlobalAccess } = require('../utils/adminMasterMode');
+const desktopPolicy = require('../services/desktopActionPolicy');
 
 const router = express.Router();
 
@@ -131,6 +132,50 @@ router.put('/group-releases', requireAuth, requireReleaseAdmin, releaseContext, 
     await Setting.deleteOne({ key });
   }
   return res.json({ screen, allowed });
+});
+
+router.get('/desktop-actions', requireAuth, requireReleaseAdmin, releaseContext, async (req, res) => {
+  const { storeId, groupId } = req.groupReleaseContext;
+  const program = req.query.program;
+  if (!Object.hasOwn(desktopPolicy.actions, program) || !groupId) {
+    return res.status(400).json({ message: 'Selecione o aplicativo e o grupo.' });
+  }
+  if (!await UserGroup.exists({ _id: groupId, ativo: { $ne: false } })) {
+    return res.status(404).json({ message: 'Grupo de usuários indisponível.' });
+  }
+  const rules = desktopPolicy.readable(await desktopPolicy.read(storeId, groupId));
+  let actions = desktopPolicy.actions[program];
+  if (program === 'pdv') {
+    const legacy = desktopPolicy.legacyAdjustment;
+    if (req.query.splitAdjustments !== '1') {
+      actions = actions.flatMap(action => action.id === 'pdv.sale.discount' ? [{ ...legacy, label: 'Aplicar desconto ou acréscimo' }]
+        : action.id === 'pdv.sale.addition' ? [] : [action]);
+    } else if (Object.hasOwn(rules, legacy.id)) {
+      actions = [...actions, legacy];
+    }
+  }
+  return res.json({ actions, rules });
+});
+
+router.put('/desktop-actions', requireAuth, requireReleaseAdmin, releaseContext, async (req, res) => {
+  const { storeId, groupId } = req.groupReleaseContext;
+  const { program, action, decision, limit, limitUnit } = req.body;
+  const legacy = desktopPolicy.legacyAdjustment;
+  const item = program === 'pdv' && action === legacy.id ? legacy
+    : Object.hasOwn(desktopPolicy.actions, program) && desktopPolicy.actions[program].find(entry => entry.id === action);
+  if (!groupId || !item || !['inherit', 'allow', 'deny', 'approval'].includes(decision) || (decision === 'approval' && !item.approval)) {
+    return res.status(400).json({ message: 'Ação ou regra inválida para este grupo.' });
+  }
+  if ((limitUnit !== undefined && (limitUnit !== 'percent' || !item.percentLimit || limit === undefined))
+      || (limit !== undefined && (!item.amountLimit || !['deny', 'approval'].includes(decision)
+        || typeof limit !== 'number' || !Number.isFinite(limit) || limit < 0 || limit > 1000000))) {
+    return res.status(400).json({ message: 'Informe um limite válido em reais ou em porcentagem.' });
+  }
+  if (!await UserGroup.exists({ _id: groupId, ativo: { $ne: false } })) {
+    return res.status(404).json({ message: 'Grupo de usuários indisponível.' });
+  }
+  await desktopPolicy.write(storeId, groupId, action, decision, req.user.id, limit, limitUnit);
+  return res.json({ action, decision, limit, limitUnit });
 });
 
 const sanitizeRules = (rules) => {

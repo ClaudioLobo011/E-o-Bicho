@@ -197,6 +197,7 @@ const routes = [
   { path: '/api/promocoes', file: './routes/promocoes' },
   { path: '/api/banners', file: './routes/banners' },
   { path: '/api/pets', file: './routes/pets' },
+  { path: '/api/pet-catalog', file: './routes/petCatalog' },
   { path: '/api/pdvs', file: './routes/pdvs' },
   { path: '/api/desktop', file: './routes/pdvDesktop' },
   { path: '/api/reports', file: './routes/reports' },

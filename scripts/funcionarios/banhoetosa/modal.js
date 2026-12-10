@@ -898,7 +898,7 @@ function agendaCustomerFillPet(pet) {
   customerModalState.creatingNewPet = false;
   agendaCustomerSetValue(els.customerPetCode, pet?.codigo || pet?.codigoPet || '');
   agendaCustomerSetValue(els.customerPetName, pet?.nome || '');
-  agendaCustomerSetValue(els.customerPetTipo, pet?.tipo || '');
+  PetCatalog.selectValue(els.customerPetTipo, pet?.tipo || '');
   agendaCustomerSetValue(els.customerPetSexo, normalizeAgendaCustomerPetSexo(pet?.sexo || ''));
   agendaCustomerSetValue(els.customerPetPorte, pet?.porte || '');
   agendaCustomerSetValue(els.customerPetRaca, pet?.raca || '');
@@ -912,7 +912,7 @@ function agendaCustomerFillPet(pet) {
   agendaCustomerSetChecked(els.customerPetCastrado, pet?.castrado);
   agendaCustomerSetChecked(els.customerPetObito, pet?.obito);
   agendaCustomerRenderPets();
-  void syncAgendaCustomerPetBreedTypePorte('raca');
+  void loadAgendaCustomerPetSpeciesMap().catch(() => {});
 }
 
 function agendaCustomerClearPet() {
@@ -955,13 +955,6 @@ function normalizeAgendaCustomerPetText(value) {
     .toLowerCase();
 }
 
-function normalizeAgendaCustomerPetPorte(value) {
-  const normalized = normalizeAgendaCustomerPetText(value);
-  if (!normalized) return '';
-  if (normalized === 'medio') return 'medio';
-  return ['mini', 'pequeno', 'grande', 'gigante'].includes(normalized) ? normalized : normalized;
-}
-
 function normalizeAgendaCustomerPetSexo(value) {
   const normalized = normalizeAgendaCustomerPetText(value);
   if (!normalized) return '';
@@ -971,102 +964,13 @@ function normalizeAgendaCustomerPetSexo(value) {
 }
 
 async function loadAgendaCustomerPetSpeciesMap() {
-  if (agendaCustomerPetSpeciesMap) return agendaCustomerPetSpeciesMap;
-  if (agendaCustomerPetSpeciesMapPromise) return agendaCustomerPetSpeciesMapPromise;
-
-  const buildMap = (payload) => {
-    const species = {};
-    const dogMap = payload?.cachorro?.portes || {};
-    const sourceMap = payload?.cachorro?.mapeamento || {};
-    const dogLookup = {};
-    const dogAll = Array.from(
-      new Set([
-        ...(Array.isArray(dogMap?.mini) ? dogMap.mini : []),
-        ...(Array.isArray(dogMap?.pequeno) ? dogMap.pequeno : []),
-        ...(Array.isArray(dogMap?.medio) ? dogMap.medio : []),
-        ...(Array.isArray(dogMap?.grande) ? dogMap.grande : []),
-        ...(Array.isArray(dogMap?.gigante) ? dogMap.gigante : []),
-      ])
-    );
-
-    dogAll.forEach((breed) => {
-      const key = normalizeAgendaCustomerPetText(breed);
-      const porte =
-        sourceMap[key] ||
-        sourceMap[breed] ||
-        (Array.isArray(dogMap?.mini) && dogMap.mini.includes(breed)
-          ? 'mini'
-          : Array.isArray(dogMap?.pequeno) && dogMap.pequeno.includes(breed)
-          ? 'pequeno'
-          : Array.isArray(dogMap?.medio) && dogMap.medio.includes(breed)
-          ? 'medio'
-          : Array.isArray(dogMap?.grande) && dogMap.grande.includes(breed)
-          ? 'grande'
-          : 'gigante');
-      dogLookup[key] = normalizeAgendaCustomerPetPorte(porte);
-    });
-
-    species.cachorro = { all: dogAll, map: dogLookup };
-    ['gato', 'passaro', 'peixe', 'roedor', 'lagarto', 'tartaruga'].forEach((tipo) => {
-      species[tipo] = Array.from(new Set(Array.isArray(payload?.[tipo]) ? payload[tipo] : []));
-    });
-    return species;
-  };
-
-  agendaCustomerPetSpeciesMapPromise = (async () => {
-    try {
-      const response = await fetch('/data/racas.json', { headers: { Accept: 'application/json' } });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      agendaCustomerPetSpeciesMap = buildMap(await response.json());
-      return agendaCustomerPetSpeciesMap;
-    } catch (error) {
-      console.warn('Nao foi possivel carregar data/racas.json para o modal da agenda.', error);
-      agendaCustomerPetSpeciesMap = null;
-      return null;
-    } finally {
-      agendaCustomerPetSpeciesMapPromise = null;
-    }
-  })();
-
-  return agendaCustomerPetSpeciesMapPromise;
-}
-
-function inferAgendaCustomerPetTypeFromBreed(breedValue) {
-  const speciesMap = agendaCustomerPetSpeciesMap;
-  const breedKey = normalizeAgendaCustomerPetText(breedValue);
-  if (!speciesMap || !breedKey) return '';
-  if ((speciesMap?.cachorro?.all || []).some((item) => normalizeAgendaCustomerPetText(item) === breedKey)) return 'cachorro';
-  for (const tipo of ['gato', 'passaro', 'peixe', 'roedor', 'lagarto', 'tartaruga']) {
-    if ((speciesMap?.[tipo] || []).some((item) => normalizeAgendaCustomerPetText(item) === breedKey)) return tipo;
-  }
-  return '';
-}
-
-function setAgendaCustomerPetPorteFromBreedIfDog() {
-  if (!els.customerPetTipo || !els.customerPetRaca || !els.customerPetPorte) return;
-  if (normalizeAgendaCustomerPetText(els.customerPetTipo.value) !== 'cachorro') return;
-  const lookup = agendaCustomerPetSpeciesMap?.cachorro?.map || null;
-  if (!lookup) return;
-  const porte = lookup[normalizeAgendaCustomerPetText(els.customerPetRaca.value)] || '';
-  if (!porte) return;
-  els.customerPetPorte.value = normalizeAgendaCustomerPetPorte(porte);
+  agendaCustomerPetSpeciesMap = await PetCatalog.load();
+  PetCatalog.fillTypes(els.customerPetTipo, agendaCustomerPetSpeciesMap);
 }
 
 async function syncAgendaCustomerPetBreedTypePorte(source = '') {
   await loadAgendaCustomerPetSpeciesMap().catch(() => {});
-  const tipoInput = els.customerPetTipo;
-  const racaInput = els.customerPetRaca;
-  if (!tipoInput || !racaInput) return;
-  const breed = String(racaInput.value || '').trim();
-  if (breed) {
-    const inferredType = inferAgendaCustomerPetTypeFromBreed(breed);
-    if (inferredType && normalizeAgendaCustomerPetText(tipoInput.value) !== inferredType) {
-      tipoInput.value = inferredType;
-    }
-  }
-  if (source !== 'tipo') {
-    setAgendaCustomerPetPorteFromBreedIfDog();
-  }
+  if (source !== 'tipo') PetCatalog.applyBreed(agendaCustomerPetSpeciesMap, els.customerPetRaca?.value, els.customerPetTipo, els.customerPetPorte);
 }
 
 function closeAgendaCustomerPetBreedSuggestions() {
@@ -1085,24 +989,7 @@ async function refreshAgendaCustomerPetBreedOptions() {
     closeAgendaCustomerPetBreedSuggestions();
     return;
   }
-  const tipo = normalizeAgendaCustomerPetText(els.customerPetTipo?.value || '');
-  let breeds = [];
-  if (tipo === 'cachorro') breeds = (speciesMap?.cachorro?.all || []).slice();
-  else if (tipo && Array.isArray(speciesMap?.[tipo])) breeds = (speciesMap?.[tipo] || []).slice();
-  else {
-    breeds = Array.from(
-      new Set([
-        ...(speciesMap?.cachorro?.all || []),
-        ...(speciesMap?.gato || []),
-        ...(speciesMap?.passaro || []),
-        ...(speciesMap?.peixe || []),
-        ...(speciesMap?.roedor || []),
-        ...(speciesMap?.lagarto || []),
-        ...(speciesMap?.tartaruga || []),
-      ])
-    );
-  }
-  agendaCustomerPetBreedOptions = breeds.sort((a, b) => String(a).localeCompare(String(b), 'pt-BR'));
+  agendaCustomerPetBreedOptions = PetCatalog.names(speciesMap, els.customerPetTipo?.value);
 }
 
 async function renderAgendaCustomerPetBreedSuggestions() {
@@ -1698,7 +1585,7 @@ function agendaCustomerApplyPetDraft(petDraft) {
   customerModalState.creatingNewPet = true;
   agendaCustomerSetValue(els.customerPetCode, '');
   agendaCustomerSetValue(els.customerPetName, petDraft.nome || '');
-  agendaCustomerSetValue(els.customerPetTipo, petDraft.tipo || '');
+  PetCatalog.selectValue(els.customerPetTipo, petDraft.tipo || '');
   agendaCustomerSetValue(els.customerPetSexo, petDraft.sexo || '');
   agendaCustomerSetValue(els.customerPetPorte, petDraft.porte || '');
   agendaCustomerSetValue(els.customerPetRaca, petDraft.raca || '');
@@ -1712,7 +1599,7 @@ function agendaCustomerApplyPetDraft(petDraft) {
   agendaCustomerSetChecked(els.customerPetCastrado, !!petDraft.castrado);
   agendaCustomerSetChecked(els.customerPetObito, !!petDraft.obito);
   agendaCustomerRenderPets();
-  void syncAgendaCustomerPetBreedTypePorte('raca');
+  void loadAgendaCustomerPetSpeciesMap().catch(() => {});
 }
 
 function agendaCustomerHasData() {

@@ -6748,7 +6748,7 @@
       return;
     }
     if (elements.customerPetNome) elements.customerPetNome.value = pet.nome || '';
-    if (elements.customerPetTipo) elements.customerPetTipo.value = String(pet.tipo || '').toLowerCase();
+    PetCatalog.selectValue(elements.customerPetTipo, pet.tipo || '');
     if (elements.customerPetSexo) elements.customerPetSexo.value = String(pet.sexo || '').toUpperCase();
     if (elements.customerPetPorte) elements.customerPetPorte.value = normalizeCustomerPetPorte(pet.porte || '');
     if (elements.customerPetPeso) elements.customerPetPeso.value = pet.peso || '';
@@ -6769,89 +6769,8 @@
   };
 
   const loadCustomerModalPetSpeciesMap = async () => {
-    if (customerModalPetSpeciesMap) return customerModalPetSpeciesMap;
-    if (customerModalPetSpeciesMapPromise) return customerModalPetSpeciesMapPromise;
-    const buildMap = (payload) => {
-      const species = {};
-      const dogPayload = payload?.cachorro || {};
-      const portes = dogPayload.portes || {};
-      const dogMap = {
-        mini: Array.from(new Set(portes.mini || [])),
-        pequeno: Array.from(new Set(portes.pequeno || [])),
-        medio: Array.from(new Set(portes.medio || [])),
-        grande: Array.from(new Set(portes.grande || [])),
-        gigante: Array.from(new Set(portes.gigante || [])),
-      };
-      const dogAll = Array.from(
-        new Set([
-          ...(Array.isArray(dogPayload.all) ? dogPayload.all : []),
-          ...dogMap.mini,
-          ...dogMap.pequeno,
-          ...dogMap.medio,
-          ...dogMap.grande,
-          ...dogMap.gigante,
-        ])
-      );
-      const dogLookup = {};
-      const sourceMap = dogPayload.map || {};
-      dogAll.forEach((breed) => {
-        const key = normalizeCustomerPetText(breed);
-        const porte =
-          sourceMap[key] ||
-          sourceMap[breed] ||
-          (dogMap.mini.includes(breed)
-            ? 'mini'
-            : dogMap.pequeno.includes(breed)
-            ? 'pequeno'
-            : dogMap.medio.includes(breed)
-            ? 'medio'
-            : dogMap.grande.includes(breed)
-            ? 'grande'
-            : 'gigante');
-        dogLookup[key] = normalizeCustomerPetPorte(porte);
-      });
-      species.cachorro = { all: dogAll, map: dogLookup };
-      ['gato', 'passaro', 'peixe', 'roedor', 'lagarto', 'tartaruga'].forEach((tipo) => {
-        species[tipo] = Array.from(new Set(Array.isArray(payload?.[tipo]) ? payload[tipo] : []));
-      });
-      return species;
-    };
-    customerModalPetSpeciesMapPromise = (async () => {
-      try {
-        const response = await fetch('/data/racas.json', { headers: { Accept: 'application/json' } });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        customerModalPetSpeciesMap = buildMap(await response.json());
-        return customerModalPetSpeciesMap;
-      } catch (error) {
-        console.warn('Nao foi possivel carregar data/racas.json para o modal de cliente.', error);
-        customerModalPetSpeciesMap = null;
-        return null;
-      } finally {
-        customerModalPetSpeciesMapPromise = null;
-      }
-    })();
-    return customerModalPetSpeciesMapPromise;
-  };
-
-  const inferCustomerPetTypeFromBreed = (breedValue) => {
-    const speciesMap = customerModalPetSpeciesMap;
-    const breedKey = normalizeCustomerPetText(breedValue);
-    if (!speciesMap || !breedKey) return '';
-    if ((speciesMap?.cachorro?.all || []).some((item) => normalizeCustomerPetText(item) === breedKey)) return 'cachorro';
-    for (const tipo of ['gato', 'passaro', 'peixe', 'roedor', 'lagarto', 'tartaruga']) {
-      if ((speciesMap?.[tipo] || []).some((item) => normalizeCustomerPetText(item) === breedKey)) return tipo;
-    }
-    return '';
-  };
-
-  const setCustomerPetPorteFromBreedIfDog = () => {
-    if (!elements.customerPetTipo || !elements.customerPetRaca || !elements.customerPetPorte) return;
-    if (normalizeCustomerPetText(elements.customerPetTipo.value) !== 'cachorro') return;
-    const lookup = customerModalPetSpeciesMap?.cachorro?.map || null;
-    if (!lookup) return;
-    const porte = lookup[normalizeCustomerPetText(elements.customerPetRaca.value)] || '';
-    if (!porte) return;
-    elements.customerPetPorte.value = normalizeCustomerPetPorte(porte);
+    customerModalPetSpeciesMap = await PetCatalog.load();
+    PetCatalog.fillTypes(elements.customerPetTipo, customerModalPetSpeciesMap);
   };
 
   const refreshCustomerPetBreedOptions = async () => {
@@ -6862,24 +6781,7 @@
       closeCustomerPetBreedSuggestions();
       return;
     }
-    const tipo = normalizeCustomerPetText(elements.customerPetTipo?.value || '');
-    let breeds = [];
-    if (tipo === 'cachorro') breeds = (speciesMap?.cachorro?.all || []).slice();
-    else if (tipo && Array.isArray(speciesMap?.[tipo])) breeds = (speciesMap?.[tipo] || []).slice();
-    else {
-      breeds = Array.from(
-        new Set([
-          ...(speciesMap?.cachorro?.all || []),
-          ...(speciesMap?.gato || []),
-          ...(speciesMap?.passaro || []),
-          ...(speciesMap?.peixe || []),
-          ...(speciesMap?.roedor || []),
-          ...(speciesMap?.lagarto || []),
-          ...(speciesMap?.tartaruga || []),
-        ])
-      );
-    }
-    customerModalPetBreedOptions = breeds.sort((a, b) => String(a).localeCompare(String(b), 'pt-BR'));
+    customerModalPetBreedOptions = PetCatalog.names(speciesMap, elements.customerPetTipo?.value);
   };
 
   const renderCustomerPetBreedSuggestions = async () => {
@@ -6905,21 +6807,8 @@
   };
 
   const handleCustomerPetBreedTypePorteSync = async (source = '') => {
-    await refreshCustomerPetBreedOptions();
-    const tipoInput = elements.customerPetTipo;
-    const racaInput = elements.customerPetRaca;
-    if (!tipoInput || !racaInput) return;
-    const breed = String(racaInput.value || '').trim();
-    if (breed) {
-      const inferredType = inferCustomerPetTypeFromBreed(breed);
-      if (inferredType && normalizeCustomerPetText(tipoInput.value) !== inferredType) {
-        tipoInput.value = inferredType;
-        await refreshCustomerPetBreedOptions();
-      }
-    }
-    if (source !== 'tipo') {
-      setCustomerPetPorteFromBreedIfDog();
-    }
+    await loadCustomerModalPetSpeciesMap().catch(() => {});
+    if (source !== 'tipo') PetCatalog.applyBreed(customerModalPetSpeciesMap, elements.customerPetRaca?.value, elements.customerPetTipo, elements.customerPetPorte);
   };
 
   const normalizeReceivableCustomerId = (entry) => {
