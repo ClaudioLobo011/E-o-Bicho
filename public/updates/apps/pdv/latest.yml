@@ -1,15 +1,15 @@
-version: 1.0.30
+version: 1.0.31
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.30/PDV-1.0.30-Atualizacao.exe
-    size: 103031708
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.31/PDV-1.0.31-Atualizacao.exe
+    size: 103031674
     sha512: >-
-      hnOOV8jdA1DeXWWKbUA6wkLdTvdNAyimQHcOEyJjlW4jrS4rkrf//22rm86J/FyudYD3r0p1Ey3KJPZXYhT6jg==
+      J6o0DZxpytG4NUiEjvYshKZWn51BMaJN/MINWTloGSsvrdSGh5s9V2ATDRfDkylaucqJ5EKvUx6B+UGHby00sQ==
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.30/PDV-1.0.30-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/pdv-1.0.31/PDV-1.0.31-Atualizacao.exe
 sha512: >-
-  hnOOV8jdA1DeXWWKbUA6wkLdTvdNAyimQHcOEyJjlW4jrS4rkrf//22rm86J/FyudYD3r0p1Ey3KJPZXYhT6jg==
-releaseDate: '2026-12-10T21:53:45.985Z'
+  J6o0DZxpytG4NUiEjvYshKZWn51BMaJN/MINWTloGSsvrdSGh5s9V2ATDRfDkylaucqJ5EKvUx6B+UGHby00sQ==
+releaseDate: '2026-12-11T13:25:12.114Z'
 releaseNotes: >-
-  Impressão dos profissionais: somente serviços pagos e finalizados no período,
-  sem duplicar o mesmo item.
+  Agenda: mantém separados os Clubinhos criados separadamente e exibe sessões de
+  profissionais fora da escala.
