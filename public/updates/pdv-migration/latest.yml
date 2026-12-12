@@ -1,16 +1,16 @@
-version: 1.0.6
+version: 1.0.11
 desktopMigrationProtocol: 1
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.6/E-o-Bicho-1.0.6-Instalador.exe
-    size: 707170302
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.11/LobosTI-1.0.11-Instalador.exe
+    size: 1195855631
     sha512: >-
-      mUPw31Ee7hxzgDhZC1/wJOQ2s7wUxXGk8NLTMdTBNujpxiHnqA5V7VdoPjBKZ/9CzuN6Et6hhj8KBA3XE9i/oA==
+      V+Q4VFpv//7L0/jqY6yeKpEkh/VTeUnsEcmkSbMvlZK+BlGbm+FqW0nglm48dY5bbOMP/u8m4A8r0pwjUmzpTA==
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.6/E-o-Bicho-1.0.6-Instalador.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.11/LobosTI-1.0.11-Instalador.exe
 sha512: >-
-  mUPw31Ee7hxzgDhZC1/wJOQ2s7wUxXGk8NLTMdTBNujpxiHnqA5V7VdoPjBKZ/9CzuN6Et6hhj8KBA3XE9i/oA==
-releaseDate: '2026-12-07T19:04:30.370Z'
+  V+Q4VFpv//7L0/jqY6yeKpEkh/VTeUnsEcmkSbMvlZK+BlGbm+FqW0nglm48dY5bbOMP/u8m4A8r0pwjUmzpTA==
+releaseDate: '2026-12-12T17:02:25.626Z'
 releaseNotes: >-
-  Migração para PDV e Agenda independentes. Preserva o SQLite e perfis do
-  terminal.
+  Migração para módulos independentes com verificação do banco e do pareamento
+  do PDV.
