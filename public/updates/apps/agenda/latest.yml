@@ -1,15 +1,12 @@
-version: 1.0.14
+version: 1.0.15
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/agenda-1.0.14/Agenda-1.0.14-Atualizacao.exe
-    size: 102408718
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/agenda-1.0.15/Agenda-1.0.15-Atualizacao.exe
     sha512: >-
-      zZkqFCPq/fPxnHBZuBCDkrvfZK/3ico1jMHr10n2FNUAI4WFcBekqaF7sxOqOBZuUokC77pn8isQtEbkMh3C2w==
+      FAfPp1MWgbb8XFIyLqGkzgZRKo4vJfk5IZYMKVWZq9A6wUBtEMHa6dLjLAHlgTfiZDfAGqApzc00QHTdUm05Rw==
+    size: 102409542
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/agenda-1.0.14/Agenda-1.0.14-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/agenda-1.0.15/Agenda-1.0.15-Atualizacao.exe
 sha512: >-
-  zZkqFCPq/fPxnHBZuBCDkrvfZK/3ico1jMHr10n2FNUAI4WFcBekqaF7sxOqOBZuUokC77pn8isQtEbkMh3C2w==
-releaseDate: '2026-12-11T13:26:14.064Z'
-releaseNotes: >-
-  Agenda: mantém separados os Clubinhos criados separadamente e exibe sessões de
-  profissionais fora da escala.
+  FAfPp1MWgbb8XFIyLqGkzgZRKo4vJfk5IZYMKVWZq9A6wUBtEMHa6dLjLAHlgTfiZDfAGqApzc00QHTdUm05Rw==
+releaseDate: '2026-12-12T13:39:20.020Z'

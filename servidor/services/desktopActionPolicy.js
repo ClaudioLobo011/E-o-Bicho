@@ -21,7 +21,7 @@ const catalog = {
     approvals: { confirm: 'Autorizar operações de outro usuário' },
   },
   agenda: {
-    schedule: { view: 'Consultar agenda, profissionais e serviços', create: 'Criar agendamento', edit: 'Editar ou remarcar agendamento', status: 'Avançar etapa do atendimento', reopen: 'Reabrir atendimento finalizado ou editar atendimento pago', cancel: 'Cancelar agendamento' },
+    schedule: { view: 'Consultar agenda, profissionais e serviços', create: 'Criar agendamento', edit: 'Editar ou remarcar agendamento', status: 'Avançar etapa do atendimento', reopen: 'Reabrir atendimento finalizado ou editar atendimento pago', cancel: 'Cancelar agendamento', deliveryPrint: 'Imprimir comanda de entrega do atendimento' },
     services: { price: 'Alterar valor de serviço', remove: 'Remover serviço de agendamento' },
     packages: { view: 'Consultar pacote completo', edit: 'Alterar várias ocorrências de um pacote' },
     customers: { view: 'Consultar dados de clientes e pets', create: 'Cadastrar cliente ou pet', edit: 'Editar cadastro e endereço', identity: 'Alterar documento ou vínculo do pet', history: 'Consultar histórico de serviços do pet' },
