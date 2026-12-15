@@ -1,4 +1,5 @@
 const { resolveServiceCommission, commissionAmount } = require('../../scripts/common/professional-commission-engine');
+const { commissionPaymentCoverage } = require('../../scripts/common/commission-payment-coverage');
 const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
@@ -370,6 +371,7 @@ function appointmentForDesktop(appointment, occurrence = null) {
     status,
     paid: Boolean(appointment.pago),
     commissionPaymentRequiresOccurrence: desktopAppointmentOccurrenceKeys(appointment).size > 1,
+    commissionPackageItemCount: Array.isArray(appointment.itens) ? appointment.itens.length : 0,
     saleCode: appointment.codigoVenda || '',
     notes: appointment.observacoes || '',
     version: Number(appointment.version || 1),
@@ -2126,18 +2128,15 @@ router.get('/agenda/commission-report', authenticateHost, async (req, res) => {
   // before a multi-occurrence appointment can contribute to this report.
   const recurring = new Set(appointments.filter(row => desktopAppointmentOccurrenceKeys(row).size > 1).map(row => String(row._id)));
   const saleCodes = [...new Set(appointments.filter(row => recurring.has(String(row._id))).map(row => clean(row.codigoVenda)).filter(Boolean))];
-  const paymentRefs = new Map();
+  const payments = new Map();
   if (saleCodes.length) {
     const receipts = await PdvDesktopEvent.find({ empresa: req.desktopHost.empresa, status: 'processed',
       type: { $in: ['sale.completed', 'delivery.finalized'] }, 'payload.saleCode': { $in: saleCodes } })
-      .select('payload.saleCode payload.appointmentId payload.appointmentIds').lean();
+      .select('payload.saleCode payload.appointmentId payload.appointmentIds payload.items.appointmentId payload.items.appointmentItemId payload.items.serviceId payload.items.itemType payload.items.type payload.items.quantity payload.items.baseUnitPrice payload.items.unitPrice').lean();
     for (const { payload = {} } of receipts) {
       const code = clean(payload.saleCode);
-      const refs = paymentRefs.get(code) || new Set();
-      for (const ref of [payload.appointmentId, ...(Array.isArray(payload.appointmentIds) ? payload.appointmentIds : [])]) {
-        if (clean(ref)) refs.add(clean(ref));
-      }
-      paymentRefs.set(code, refs);
+      if (!payments.has(code)) payments.set(code, []);
+      payments.get(code).push(payload);
     }
   }
 
@@ -2148,9 +2147,13 @@ router.get('/agenda/commission-report', authenticateHost, async (req, res) => {
 
   appointments.forEach((appointment) => {
     const appointmentId = String(appointment._id);
-    const refs = paymentRefs.get(clean(appointment.codigoVenda));
     const aliases = [appointmentId, appointment.clientMutationId && `local:${appointment.clientMutationId}`].filter(Boolean);
-    (Array.isArray(appointment.itens) ? appointment.itens : []).forEach((item) => {
+    const items = Array.isArray(appointment.itens) ? appointment.itens : [];
+    const billedItems = items.map(item => ({ serviceId: item.servico?._id || item.servico, amount: item.valor ?? item.servico?.valor }));
+    const coverage = recurring.has(appointmentId)
+      ? (payments.get(clean(appointment.codigoVenda)) || []).map(receipt => commissionPaymentCoverage(aliases, billedItems, receipt))
+      : null;
+    items.forEach((item) => {
       const assignedId = String(item.profissional || appointment.profissional || '');
       const status = clean(item.status || appointment.status).toLowerCase();
       const scheduledAt = desktopAppointmentItemDate(item, appointment.scheduledAt);
@@ -2159,7 +2162,7 @@ router.get('/agenda/commission-report', authenticateHost, async (req, res) => {
 
       const serviceId = String(item.servico?._id || item.servico || '');
       const at = scheduledAt.toISOString();
-      if (recurring.has(appointmentId) && !aliases.some(id => refs?.has(id) || refs?.has(`${id}:occurrence:${at}`))) return;
+      if (coverage && !coverage.some(includes => includes({ itemId: item._id, at }))) return;
       const identity = item._id ? `${appointmentId}:item:${item._id}` :
         JSON.stringify([appointmentId, at, serviceId, assignedId, item.valor]);
       if (seenItems.has(identity)) return;
