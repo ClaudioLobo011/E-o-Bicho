@@ -111,6 +111,7 @@ test('Compras, Retaguarda e RH preservam o login de funcionário sem herdar o ma
       assert.equal(login.status, 200, app + ' ' + await login.clone().text());
       const result = await login.json();
       assert.equal(result.user.role, 'funcionario');
+      assert.equal(require('jsonwebtoken').decode(result.token).exp,undefined,'a sessão do aplicativo não expira pelo relógio');
       const session = { ...binding, Authorization: 'Bearer ' + result.token, 'X-EoBicho-Desktop-App': app, 'X-Admin-Master-Active': '1' };
       const access = await fetch(origin + root + '/access', { headers: session }).then(r => r.json());
       assert.deepEqual(access, { ok: true, canChangeBinding: false });
@@ -138,6 +139,7 @@ test('Compras, Retaguarda e RH preservam o login de funcionário sem herdar o ma
     const master = await post(root + '/login', { username: 'clobo', pin: password, dailyPin: daily }).then(r => r.json());
     assert.equal(master.desktopDailyMaster, true);
     assert.equal(master.user.role, 'admin_master');
+    assert.equal(require('jsonwebtoken').decode(master.token).exp,undefined);
     const headers = { ...binding, Authorization: 'Bearer ' + master.token, 'X-EoBicho-Desktop-App': app };
     assert.deepEqual(await fetch(origin + root + '/access', { headers }).then(r => r.json()), { ok: true, canChangeBinding: true });
     assert.equal((await fetch(origin + '/api/stores/master-only', { headers })).status, 200);

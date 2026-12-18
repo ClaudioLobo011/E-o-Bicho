@@ -1,0 +1,21 @@
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict');
+const mongoose=require('mongoose'),{MongoMemoryServer}=require('mongodb-memory-server');
+const history=require('../desktopRecontactHistory');
+const Sale=require('../../models/PdvStateSale'),State=require('../../models/PdvState'),Cash=require('../../models/PdvCaixaSession'),User=require('../../models/User'),WebOrder=require('../../models/WebOrder');
+const oid=()=>new mongoose.Types.ObjectId();let mongo;
+before(async()=>{mongo=await MongoMemoryServer.create();await mongoose.connect(mongo.getUri());});
+after(async()=>{await mongoose.disconnect();if(mongo)await mongo.stop();});
+test('store-wide history: archived backup, snapshots, web orders, deduplication and registered customers only',async()=>{
+  const store=oid(),other=oid(),pdv=oid(),archive=oid(),client=oid();
+  await User.collection.insertOne({_id:client,role:'cliente',nomeCompleto:'Cliente cadastrado',cpf:'123.456.789-09'});
+  const make=(id,customerId=String(client),status='completed')=>({id,saleCode:id,customerId,customerName:'Cliente cadastrado',createdAt:'2025-03-01T15:00:00.000Z',status,items:[{productId:'p1',name:'Ração',quantity:1,total:14.9}]});
+  const mirror=(payload,empresa=store,source=pdv)=>({empresa,pdv:source,saleId:payload.id,saleCode:payload.saleCode,createdAtFromEntity:new Date(payload.createdAt),payload});
+  await Sale.collection.insertMany([mirror(make('ZETTA-NOTA-1'),store,archive),mirror(make('CANCELADO',String(client),'cancelled')),mirror(make('ANONIMO','')),mirror(make('CADASTRO-INEXISTENTE',String(oid()))),mirror(make('OUTRA-LOJA'),other)]);
+  await State.collection.insertOne({empresa:store,pdv,completedSales:[make('CANCELADO'),make('LEGADO'),{...make('DOCUMENTO',''),customerDocument:'12345678909'}]});
+  await Cash.collection.insertOne({empresa:store,pdv,completedSalesSnapshot:[make('CAIXA'),make('LEGADO')]});
+  await WebOrder.collection.insertOne({store:{id:store},customer:{id:client},code:'SITE',createdAt:new Date('2025-03-01T15:00:00Z'),status:'RECEBIDO',payment:{status:'approved'},items:[{name:'Ração',quantity:1,total:14.9}]});
+  const sales=[];let cursor='';do{const result=await history.page(store,{start:'2025-03-01',end:'2025-03-01',limit:2,cursor});sales.push(...result.sales);cursor=result.nextCursor;}while(cursor);
+  assert.deepEqual(sales.map(x=>x.code).sort(),['CAIXA','CANCELADO','DOCUMENTO','LEGADO','SITE','ZETTA-NOTA-1']);
+  assert.equal(sales.find(x=>x.code==='CANCELADO').status,'cancelled');assert.ok(sales.every(x=>x.registered));
+  assert.equal(sales.find(x=>x.code==='ZETTA-NOTA-1').items[0].total,14.9);
+});

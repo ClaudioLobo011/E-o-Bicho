@@ -1,12 +1,12 @@
-version: 1.0.7
+version: 1.0.8
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/financeiro-1.0.7/Financeiro-1.0.7-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/financeiro-1.0.8/Financeiro-1.0.8-Atualizacao.exe
     sha512: >-
-      4KQw3F4zbHJz+bNup3DC4XPT+3ZcGKg7dov6mjUqF52AN1rkv0vThig0OVkKPKgpqxKphWyZSUx33Ev3xAVqIw==
-    size: 119973827
+      uxM65SGd3n+wMVZqHNL/AovRyshuIHc0OmAtOsf9fKX8ze7VFYRdk9Lf3h4nbPHc/+Mb0qJ5TiOLjB5lLQ3+zA==
+    size: 119974073
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/financeiro-1.0.7/Financeiro-1.0.7-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/financeiro-1.0.8/Financeiro-1.0.8-Atualizacao.exe
 sha512: >-
-  4KQw3F4zbHJz+bNup3DC4XPT+3ZcGKg7dov6mjUqF52AN1rkv0vThig0OVkKPKgpqxKphWyZSUx33Ev3xAVqIw==
-releaseDate: '2026-12-18T01:42:30.178Z'
+  uxM65SGd3n+wMVZqHNL/AovRyshuIHc0OmAtOsf9fKX8ze7VFYRdk9Lf3h4nbPHc/+Mb0qJ5TiOLjB5lLQ3+zA==
+releaseDate: '2026-12-18T15:08:46.793Z'

@@ -2011,6 +2011,7 @@ router.get('/directory/snapshot', authenticateHost, async (req, res) => {
 });
 
 require('../services/desktopCustomerSalesHistory').registerCustomerSalesHistory(router, authenticateHost);
+require('../services/desktopRecontactHistory').register(router,authenticateHost,{active:desktopOperatorIsActive,belongs:desktopOperatorCanAccessCompany});
 require('../services/desktopCustomerCredit').register(router, authenticateHost);
 
 router.get('/address/cep', authenticateHost, async (req, res) => {

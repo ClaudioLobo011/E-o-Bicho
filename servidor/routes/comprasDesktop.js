@@ -248,7 +248,7 @@ router.post('/login', async (req, res, next) => {
     const master=await desktopMasterLogin({masterAccess:req.body?.masterAccess===true,identifier,password,token:req.body?.token,dailyPin:req.body?.dailyPin,desktop:true,source,allowLocalEmployee:unified});
     if(master.status)return res.status(master.status).json({message:master.message,code:master.code});
     if(master.gate)return res.json({challenge:'LOBOSTI_MASTER_LOGIN'});
-    if(master.handled)return res.json({token:credentials.signMaster(master.user,client,identity.companyId+':'+identity.environment),user:{id:master.user._id,nome:master.user.nomeCompleto,email:master.user.email,role:master.user.role},...(master.desktopSimpleMaster ? {desktopSimpleMaster:true} : {}), ...(master.desktopDailyMaster?{desktopDailyMaster:true}:{})});
+    if(master.handled)return res.json({token:await credentials.signMaster(master.user,client,identity.companyId+':'+identity.environment),user:{id:master.user._id,nome:master.user.nomeCompleto,email:master.user.email,role:master.user.role},...(master.desktopSimpleMaster ? {desktopSimpleMaster:true} : {}), ...(master.desktopDailyMaster?{desktopDailyMaster:true}:{})});
     let result = await credentials.authenticate(identifier, password, source);
     let newToken;
     if (!result.user && !result.limited && unified) {

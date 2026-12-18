@@ -136,19 +136,21 @@ function passwordSessionVersion(user) {
 function signPassword(user, app, tenant, { operational = false } = {}) {
   if (operational ? !isOperationalMaster(user) : !isActive(user)) throw new Error('Cadastro de executável inválido.');
   return jwt.sign({ id: String(user._id), login: operational ? 'operational' : 'password', version: passwordSessionVersion(user) },
-    keyed('authorization', 'desktop'), { algorithm: 'HS256', issuer: 'eobicho-desktop', audience: app + ':' + tenant, expiresIn: operational ? '1h' : '12h' });
+    keyed('authorization', 'desktop'), { algorithm: 'HS256', issuer: 'eobicho-desktop', audience: app + ':' + tenant });
 }
 
 function sign(user, app, tenant) {
   return jwt.sign({
     id: String(user._id),
     version: keyed('session-version', user.desktopPinHash + ':' + user.desktopUsernameKey),
-  }, keyed('authorization', 'desktop'), { algorithm: 'HS256', issuer: 'eobicho-desktop', audience: app + ':' + tenant, expiresIn: '12h' });
+  }, keyed('authorization', 'desktop'), { algorithm: 'HS256', issuer: 'eobicho-desktop', audience: app + ':' + tenant });
 }
 
-function signMaster(user,app,tenant){
+async function signMaster(user,app,tenant){
   if(user.role!=='admin_master')throw new Error('Conta administrativa inválida.');
-  return jwt.sign({id:String(user._id),master:true},keyed('authorization','desktop'),{algorithm:'HS256',issuer:'eobicho-desktop',audience:app+':'+tenant,expiresIn:'1h'});
+  const current=await User.findById(user._id).select('+desktopPinHash +desktopUsernameKey senha role dataDemissao situacao webAccountStatus').lean();
+  if(!current||current.role!=='admin_master'||!canEmployeeLogIn(current))throw new Error('Conta administrativa inválida.');
+  return jwt.sign({id:String(user._id),master:true,version:passwordSessionVersion(current)},keyed('authorization','desktop'),{algorithm:'HS256',issuer:'eobicho-desktop',audience:app+':'+tenant});
 }
 async function verify(token, app, tenant) {
   const claims = jwt.verify(token, keyed('authorization', 'desktop'), {
@@ -167,7 +169,7 @@ async function verify(token, app, tenant) {
     };
   }
   if(claims.master===true){
-    if(!user||user.role!=='admin_master'||!canEmployeeLogIn(user))throw new Error('Sessão administrativa revogada.');
+    if(!user||user.role!=='admin_master'||!canEmployeeLogIn(user)||(claims.version!==undefined&&claims.version!==passwordSessionVersion(user)))throw new Error('Sessão administrativa revogada.');
     return claims;
   }
   if (!isActive(user) || !user.desktopPinHash || !user.desktopUsernameKey
