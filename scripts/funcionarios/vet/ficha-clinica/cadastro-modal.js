@@ -418,8 +418,9 @@ function renderPetBreedSuggestions() {
   if (!box || !input) return;
   const all = Array.isArray(modalState.petBreedOptions) ? modalState.petBreedOptions : [];
   const query = normalizeText(input.value);
+  const branches=query.split('+').map(part=>part.trim()).filter(part=>part.replace(/[\s*]/g,'')).map(part=>part.split('*').filter(Boolean));
   const filtered = (query
-    ? all.filter((item) => normalizeText(item).includes(query))
+    ? all.filter(item=>{const value=normalizeText(item);return !branches.length||branches.some(parts=>{let end=0;return parts.every(part=>{const at=value.indexOf(part,end);if(at<0)return false;end=at+part.length;return true;});});})
     : all
   ).slice(0, 80);
   if (!filtered.length) {

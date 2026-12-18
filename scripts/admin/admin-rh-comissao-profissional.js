@@ -64,7 +64,7 @@
   }
   function renderProfessionals() {
     const term = normalize($('professional-search').value);
-    const people = state.professionals.filter((p) => normalize(`${p.nome} ${p.cargoCarteira || ''}`).includes(term));
+    const people = state.professionals.filter((p) => window.adminTextMatches(`${p.nome} ${p.cargoCarteira || ''}`,term));
     $('professionals-counter').textContent = `${people.length} profissional(is)`;
     const offset = pager('people', people.length, sizes.people, 'people-pager');
     $('professional-select').innerHTML = state.professionals.map(p => `<option value="${escape(p._id)}" ${p._id === state.selected ? 'selected' : ''}>${escape(p.nome)}</option>`).join('');
@@ -78,8 +78,8 @@
     return `<div class="commission-rule-row"><div>${escape(item.nome)}<small>${escape(item.grupo?.nome || 'Grupo de serviço')} · Base: ${percentLabel(base)}</small></div><label><span class="commission-muted">Comissão (%)</span><input aria-label="Comissão de ${escape(item.nome)}" type="number" min="0" max="100" step="0.01" placeholder="Herdar" value="${escape(rule?.percent ?? '')}" data-rule-kind="${key}" data-rule-ref="${escape(item._id)}"></label></div>`;
   }
   function renderGeneral() {
-    const groups = eligibleGroups().filter((g) => normalize(g.nome).includes(normalize($('group-search').value)));
-    const services = eligibleServices().filter((s) => normalize(`${s.nome} ${s.grupo?.nome}`).includes(normalize($('service-search').value)));
+    const groups = eligibleGroups().filter((g) => window.adminTextMatches(g.nome,$('group-search').value));
+    const services = eligibleServices().filter((s) => window.adminTextMatches(`${s.nome} ${s.grupo?.nome}`,$('service-search').value));
     const groupOffset = pager('group', groups.length, sizes.group, 'group-pager');
     const serviceOffset = pager('service', services.length, sizes.service, 'service-pager');
     $('groups-body').innerHTML = groups.slice(groupOffset, groupOffset + sizes.group).map((g) => ruleInput('group', g)).join('') || '<p class="commission-empty">Nenhum grupo encontrado.</p>';

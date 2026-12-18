@@ -147,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const renderPromoAvailableList = () => {
         const searchTerm = promoSearchInput.value.toLowerCase();
         const promoIds = new Set(promoProducts.map(p => p._id));
-        const filtered = allProducts.filter(p => !promoIds.has(p._id) && p.nome.toLowerCase().includes(searchTerm));
+        const filtered = allProducts.filter(p => !promoIds.has(p._id) && window.adminTextMatches(p.nome,searchTerm));
         promoAvailableList.innerHTML = '';
         filtered.forEach(p => {
             const li = document.createElement('li');
@@ -326,7 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
         
         const filtered = allProducts.filter(p => {
             const isNotOnPromo = !promoIds.has(p._id);
-            const matchesSearch = p.nome.toLowerCase().includes(searchTerm);
+            const matchesSearch = window.adminTextMatches(p.nome,searchTerm);
             return isNotOnPromo && matchesSearch;
         });
         

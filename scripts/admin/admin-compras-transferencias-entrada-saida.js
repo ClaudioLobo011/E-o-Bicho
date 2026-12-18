@@ -306,9 +306,10 @@
       return null;
     }
     const pattern = normalizedFilter
-      .split('*')
+      .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+      .map(branch => branch.split('*')
       .map((segment) => escapeProductSearchRegex(segment))
-      .join('.*');
+      .join('.*')).join('|');
     if (!pattern) {
       return null;
     }

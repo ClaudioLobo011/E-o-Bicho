@@ -549,7 +549,7 @@
         if (!query) return true;
         const getter = columnMap[column];
         const value = getter ? getter(supplier) : '';
-        return normalizeString(value).includes(normalizeString(query));
+        return window.adminTextMatches(value,query);
       })
     );
 

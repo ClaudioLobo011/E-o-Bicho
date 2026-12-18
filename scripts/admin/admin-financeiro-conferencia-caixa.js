@@ -997,7 +997,7 @@
     const requestId = ++state.productsRenderRequestId;
     const rows = searchTerm
       ? allRows.filter((row) =>
-          [row.code, row.barcode, row.name, row.saleCode].some((value) => normalizeLookupKey(value).includes(searchTerm))
+          [row.code, row.barcode, row.name, row.saleCode].some((value) => window.adminTextMatches(normalizeLookupKey(value),searchTerm))
         )
       : allRows;
 

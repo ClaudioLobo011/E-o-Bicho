@@ -122,7 +122,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const buildWildcardRegex = (pattern) => {
     const normalized = normalizeText(pattern);
     if (!normalized) return null;
-    const source = escapeRegex(normalized).replace(/\\\*/g, '.*');
+    const source = normalized.split('+').map(term=>term.trim()).filter(term=>term.replace(/[\s*]/g,'')).map(term=>escapeRegex(term).replace(/\\\*/g,'.*')).join('|');
     try {
       return new RegExp(source);
     } catch {
@@ -134,7 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const normalizedLabel = normalizeText(label);
     const normalizedFilter = normalizeText(filterValue);
     if (!normalizedFilter) return true;
-    if (normalizedFilter.includes('*')) {
+    if (/[*+]/.test(normalizedFilter)) {
       const regex = buildWildcardRegex(normalizedFilter);
       return regex ? regex.test(normalizedLabel) : normalizedLabel.includes(normalizedFilter.replace(/\*/g, ''));
     }

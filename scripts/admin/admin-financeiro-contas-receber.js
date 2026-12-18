@@ -217,9 +217,10 @@
     if (!normalized) return null;
 
     const pattern = normalized
-      .split('*')
+      .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+      .map(branch => branch.split('*')
       .map((segment) => segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join('.*');
+      .join('.*')).join('|');
 
     if (!pattern) return null;
 

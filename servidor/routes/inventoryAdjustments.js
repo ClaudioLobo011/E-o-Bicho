@@ -211,7 +211,7 @@ router.get('/', requireAuth, authorizeRoles(...allowedRoles), async (req, res) =
     }
 
     if (searchRaw) {
-      const regex = new RegExp(escapeRegExp(searchRaw), 'i');
+      const regex = require('../utils/searchWildcard').wildcardRegex(searchRaw);
       filters.$or = [
         { reason: regex },
         { referenceDocument: regex },
@@ -407,8 +407,8 @@ router.get('/search-products', requireAuth, authorizeRoles(...allowedRoles), asy
 
     const includeInactive = String(req.query.includeInactive || '').toLowerCase() === 'true';
 
-    const regex = new RegExp(escapeRegExp(term), 'i');
-    const numericTerm = term.replace(/\D/g, '');
+    const regex = require('../utils/searchWildcard').wildcardRegex(term);
+    const numericTerm = /[*+]/.test(term)?'':term.replace(/\D/g, '');
     const query = {
       $or: [
         { cod: regex },

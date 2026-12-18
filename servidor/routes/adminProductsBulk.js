@@ -25,10 +25,9 @@ const buildWildcardRegex = (value = '') => {
   const trimmed = value.trim();
   if (!trimmed) return null;
   const pattern = trimmed
-    .split(/\*+/)
-    .map((segment) => escapeRegex(segment))
-    .join('.*');
-  return new RegExp(pattern, 'i');
+    .split('+').map(term=>term.trim()).filter(term=>term.replace(/[\s*]/g,''))
+    .map(term=>term.split(/\*+/).map(escapeRegex).join('.*')).join('|');
+  return pattern?new RegExp(pattern, 'i'):null;
 };
 
 const normalizeString = (value) => {
@@ -38,11 +37,11 @@ const normalizeString = (value) => {
 
 const normalizeFilter = (value, useWildcard) => {
   const text = normalizeString(value);
-  return useWildcard && /^[*\s]+$/.test(text) ? '' : text;
+  return useWildcard && /^[*+\s]+$/.test(text) ? '' : text;
 };
 
 const addNumericColumnSearch = (conditions, field, input, useWildcard) => {
-  if (useWildcard && input.includes('*')) {
+  if (useWildcard && /[*+]/.test(input)) {
     const regex = buildWildcardRegex(input.replaceAll(',', '.'));
     conditions.push({ $expr: { $regexMatch: {
       input: { $convert: { input: '$' + field, to: 'string', onNull: '', onError: '' } },
@@ -507,7 +506,7 @@ router.get('/', requireAuth, authorizeRoles('funcionario', 'admin', 'admin_maste
       estoqueMax,
     } = req.query;
 
-    const useWildcard = req.get('X-EoBicho-Retaguarda-Client') === '1';
+    const useWildcard = true;
     const fieldRegex = value => useWildcard ? (buildWildcardRegex(value) || /(?:)/i) : new RegExp(escapeRegex(value), 'i');
     const columnFilters = {
       sku: normalizeFilter(req.query.col_sku, useWildcard),
@@ -1059,7 +1058,7 @@ router.get(
         estoqueMax,
       } = req.query;
 
-      const useWildcard = req.get('X-EoBicho-Retaguarda-Client') === '1';
+      const useWildcard = true;
       const fieldRegex = value => useWildcard ? (buildWildcardRegex(value) || /(?:)/i) : new RegExp(escapeRegex(value), 'i');
       const columnFilters = {
         sku: normalizeFilter(req.query.col_sku, useWildcard),

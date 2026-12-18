@@ -1069,8 +1069,10 @@ router.get('/search', async (req, res) => {
             : 1000;
 
         const baseQuery = await buildProductVisibilityQuery({ includeHidden, audience, req });
-        const queryTokens = buildProductQueryTokens(rawQuery);
-        const exactConditions = buildExactProductSearchConditions(rawQuery);
+        const alternatives=rawQuery.split('+').map(term=>term.trim()).filter(term=>term.replace(/[\s*]/g,''));
+        const branches=(alternatives.length?alternatives:[rawQuery]).map(term=>({term,tokens:buildProductQueryTokens(term)}));
+        const queryTokens=[...new Set(branches.flatMap(branch=>branch.tokens))];
+        const exactConditions=branches.flatMap(branch=>buildExactProductSearchConditions(branch.term));
         const productsById = new Map();
 
         const pushProducts = (items = []) => {
@@ -1125,14 +1127,14 @@ router.get('/search', async (req, res) => {
         }
 
         const products = Array.from(productsById.values())
-            .filter((product) => shouldKeepProductSearchResult(product, rawQuery, queryTokens))
+            .filter((product) => branches.some(branch=>shouldKeepProductSearchResult(product,branch.term,branch.tokens)))
             .map((product) => {
                 applyProductImageUrls(product);
                 return product;
             })
             .sort((a, b) => {
-                const scoreDiff = getProductSearchMatchStats(b, rawQuery, queryTokens).score
-                    - getProductSearchMatchStats(a, rawQuery, queryTokens).score;
+                const score = product => Math.max(...branches.map(branch=>getProductSearchMatchStats(product,branch.term,branch.tokens).score));
+                const scoreDiff = score(b)-score(a);
                 if (scoreDiff !== 0) return scoreDiff;
                 return String(a?.nome || '').localeCompare(String(b?.nome || ''), 'pt-BR', { sensitivity: 'base', numeric: true });
             })
@@ -1160,19 +1162,12 @@ router.get('/', async (req, res) => {
         if (search) {
             const escapeRegex = (value) => String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const normalizedSearch = search.toString().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-            const searchTerms = normalizedSearch
-                .replace(/\*/g, ' ')
-                .split(/\s+/)
-                .map((term) => term.trim())
-                .filter(Boolean);
-
-            if (searchTerms.length === 1) {
-                query.searchableString = { $regex: escapeRegex(searchTerms[0]), $options: 'i' };
-            } else if (searchTerms.length > 1) {
-                query.$and = searchTerms.map((term) => ({
-                    searchableString: { $regex: escapeRegex(term), $options: 'i' },
-                }));
-            }
+            const branches=normalizedSearch.split('+').map(term=>term.trim()).filter(term=>term.replace(/[\s*]/g,'')).map(term=>{
+                if(term.includes('*'))return {searchableString:{$regex:term.split('*').map(escapeRegex).join('.*'),$options:'i'}};
+                const terms=term.split(/\s+/).filter(Boolean);
+                return {$and:terms.map(word=>({searchableString:{$regex:escapeRegex(word),$options:'i'}}))};
+            });
+            if(branches.length)query.$or=branches;
         }
         const limitValue = Number.isFinite(parseInt(limit, 10)) ? parseInt(limit, 10) : 20;
         const pageValue = Number.isFinite(parseInt(page, 10)) ? parseInt(page, 10) : 1;

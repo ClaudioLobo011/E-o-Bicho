@@ -2874,7 +2874,7 @@ document.addEventListener('DOMContentLoaded', () => {
       entries = EMOJI_LIBRARY.filter((entry) => entry.category === category);
     }
     if (!searchTerm) return entries;
-    return entries.filter((entry) => entry.search.includes(searchTerm));
+    return entries.filter((entry) => window.adminTextMatches(entry.search,searchTerm));
   };
 
   const updateEmojiTabStyles = () => {
@@ -5490,7 +5490,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ? state.contacts.filter((contact) => {
           const name = (contact.name || '').toLowerCase();
           const phone = contact.waId || '';
-          return name.includes(term) || phone.includes(digitsOnly(term)) || phone.includes(term);
+          return window.adminTextMatches(name,term) || window.adminTextMatches(phone,term) || (!/[*+]/.test(term) && digitsOnly(term) && phone.includes(digitsOnly(term)));
         })
       : state.contacts;
 

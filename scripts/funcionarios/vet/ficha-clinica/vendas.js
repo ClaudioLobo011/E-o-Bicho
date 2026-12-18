@@ -229,16 +229,7 @@ function formatQuantity(value) {
 }
 
 function buildSearchPattern(raw) {
-  const term = String(raw || '').trim();
-  if (!term) return '';
-  if (!term.includes('*')) return term;
-  const segments = term
-    .split('*')
-    .map((segment) => segment.trim())
-    .filter(Boolean)
-    .map((segment) => escapeRegexSegment(segment));
-  if (!segments.length) return '';
-  return segments.join('.*');
+  return String(raw || '').trim(); // The API interprets '*' and '+' itself.
 }
 
 function getProductSalePrice(product) {
@@ -585,7 +576,7 @@ function ensureVendasTooltip() {
     const trimmed = value.trim();
     vendasTooltip.selectedProduct = null;
     if (!trimmed) return;
-    if (trimmed.includes('*') || /[a-zA-ZÀ-ÿ]/.test(trimmed)) {
+    if (/[*+]/.test(trimmed) || /[a-zA-ZÀ-ÿ]/.test(trimmed)) {
       openProductSearchModal(trimmed);
     }
   });

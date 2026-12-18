@@ -514,8 +514,9 @@ router.get('/search-products', requireAuth, authorizeRoles(...allowedRoles), asy
             return res.json({ products: [] });
         }
 
-        const regex = new RegExp(escapeRegExp(term), 'i');
-        const numericTerm = term.replace(/\D/g, '');
+        const regex = require('../utils/searchWildcard').wildcardRegex(term);
+        const multi=/[*+]/.test(term);
+        const numericTerm = multi?'':term.replace(/\D/g, '');
         const exactRegex = new RegExp(`^${escapeRegExp(term)}$`, 'i');
         const exactNumericRegex = numericTerm ? new RegExp(`^${escapeRegExp(numericTerm)}$`, 'i') : null;
         const projection = {
@@ -538,7 +539,7 @@ router.get('/search-products', requireAuth, authorizeRoles(...allowedRoles), asy
             exactOr.push({ codbarras: exactNumericRegex });
         }
 
-        const exactProducts = await Product.find({ $or: exactOr }, projection)
+        const exactProducts = multi?[]:await Product.find({ $or: exactOr }, projection)
             .limit(20)
             .sort({ nome: 1 })
             .lean();

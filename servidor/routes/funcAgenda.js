@@ -1834,9 +1834,9 @@ router.get('/sync/full', authMiddleware, requireStaff, async (req, res) => {
 
 // ---------- CLIENTES (GERENCIAMENTO) ----------
 function desktopClientSearch(req, raw) {
-  if (req.get('X-EoBicho-Retaguarda-Client') !== '1' || !raw.includes('*')) return null;
-  const segments = raw.slice(0, 180).split(/\*+/).filter(Boolean).map(escapeRegex);
-  return segments.length ? new RegExp(segments.join('.*'), 'i') : /(?:)/i;
+  if (!/[*+]/.test(raw)) return null;
+  const branches=raw.slice(0,180).split('+').map(term=>term.trim()).filter(term=>term.replace(/[\s*]/g,'')).map(term=>term.split(/\*+/).filter(Boolean).map(escapeRegex).join('.*'));
+  return branches.length ? new RegExp(branches.join('|'), 'i') : /(?:)/i;
 }
 
 router.get('/clientes', authMiddleware, requireStaff, async (req, res) => {
@@ -2976,7 +2976,7 @@ router.get('/clientes/whatsapp', authMiddleware, requireStaff, async (req, res) 
 
     const query = { $and: [{ $or: phoneFilter }] };
     if (q) {
-      const regex = new RegExp(escapeRegex(q), 'i');
+      const regex = require('../utils/searchWildcard').wildcardRegex(q);
       const onlyDigits = q.replace(/\D/g, '');
       const or = [
         { nomeCompleto: regex },
@@ -3058,7 +3058,7 @@ router.get('/servicos/buscar', authMiddleware, requireStaff, async (req, res) =>
   try {
     const q = String(req.query.q || '').trim();
     const limit = Math.min(parseInt(req.query.limit || '8', 10), 30);
-    const filter = q ? { nome: new RegExp(escapeRegex(q), 'i') } : {};
+    const filter = q ? { nome: require('../utils/searchWildcard').wildcardRegex(q) } : {};
     const normalizeTipo = (s) => String(s || '')
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .trim().toLowerCase();

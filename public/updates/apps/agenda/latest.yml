@@ -1,12 +1,12 @@
-version: 1.0.19
+version: 1.0.20
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/agenda-1.0.19/Agenda-1.0.19-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/agenda-1.0.20/Agenda-1.0.20-Atualizacao.exe
     sha512: >-
-      L8NRTKvhQR9VlBpMIcU502L2jcyp5YFkd2QXREESnPyhg9ABKuK1gZriXJ9iirOyVxhngVNHBia/3lX4GOk62A==
-    size: 119706785
+      AHtuzN7sekU8grPiZpeuAEEETA8lDtNgoO9jibHvLpco60H5ZIyYsN+MQNLf8YEK7SA8tryHKL0KPUPZ1O3tsg==
+    size: 119707112
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/agenda-1.0.19/Agenda-1.0.19-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/agenda-1.0.20/Agenda-1.0.20-Atualizacao.exe
 sha512: >-
-  L8NRTKvhQR9VlBpMIcU502L2jcyp5YFkd2QXREESnPyhg9ABKuK1gZriXJ9iirOyVxhngVNHBia/3lX4GOk62A==
-releaseDate: '2026-12-18T15:04:31.349Z'
+  AHtuzN7sekU8grPiZpeuAEEETA8lDtNgoO9jibHvLpco60H5ZIyYsN+MQNLf8YEK7SA8tryHKL0KPUPZ1O3tsg==
+releaseDate: '2026-12-18T21:59:38.771Z'

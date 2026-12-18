@@ -1038,9 +1038,10 @@
       const normalized = normalizeCodigoSearchText(rawValue);
       if (!normalized) return null;
       const pattern = normalized
-        .split('*')
+        .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+        .map(branch => branch.split('*')
         .map((segment) => escapeCodigoSearchRegex(segment))
-        .join('.*');
+        .join('.*')).join('|');
       if (!pattern) return null;
       try {
         return new RegExp(pattern, 'i');
@@ -1269,7 +1270,7 @@
     async function loadCodigoSearchResults(query = '') {
       const normalizedQuery = String(query || '').trim();
       state.codigoSearch.query = normalizedQuery;
-      const apiQuery = normalizedQuery.replace(/\*/g, '').trim();
+      const apiQuery = normalizedQuery.includes('+')?normalizedQuery:normalizedQuery.replace(/\*/g, '').trim();
       if (!normalizedQuery) {
         state.codigoSearch.results = [];
         renderCodigoSearchResults();

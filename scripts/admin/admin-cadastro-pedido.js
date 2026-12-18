@@ -100,9 +100,10 @@
     var normalized = normalizeSearchText(rawValue);
     if (!normalized) return null;
     var pattern = normalized
-      .split('*')
+      .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+      .map(branch => branch.split('*')
       .map(function (segment) { return escapeSearchRegex(segment); })
-      .join('.*');
+      .join('.*')).join('|');
     if (!pattern) return null;
     try {
       return new RegExp(pattern, 'i');

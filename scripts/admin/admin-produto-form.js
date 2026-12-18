@@ -524,9 +524,10 @@
             return null;
         }
         const pattern = normalizedFilter
-            .split('*')
+            .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+            .map(branch => branch.split('*')
             .map((segment) => escapeProductSearchRegex(segment))
-            .join('.*');
+            .join('.*')).join('|');
         if (!pattern) {
             return null;
         }
@@ -2368,7 +2369,7 @@
                 if (!normalizedFilter) return true;
                 const columnValue = row?.filterTexts?.[key] ?? '';
                 const normalizedColumn = normalizePriceHistoryFilterText(columnValue);
-                return normalizedColumn.includes(normalizedFilter);
+                return window.adminTextMatches(normalizedColumn,normalizedFilter);
             })
         );
     };
@@ -2650,7 +2651,7 @@
                     screenValue,
                     authorValue,
                 ].join(' '));
-                if (!haystack.includes(searchTerm)) {
+                if (!window.adminTextMatches(haystack,searchTerm)) {
                     return false;
                 }
             }
@@ -2951,9 +2952,10 @@
             return null;
         }
         const pattern = normalizedFilter
-            .split('*')
+            .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+            .map(branch => branch.split('*')
             .map((segment) => escapeProductSearchRegex(segment))
-            .join('.*');
+            .join('.*')).join('|');
         if (!pattern) {
             return null;
         }
@@ -2977,7 +2979,7 @@
         const list = Array.isArray(products) ? products : [];
         const normalizedTerm = normalizeSearchText(rawTerm || '');
         if (!normalizedTerm) return list.slice();
-        const hasWildcard = normalizedTerm.includes('*');
+        const hasWildcard = /[*+]/.test(normalizedTerm);
         const regex = hasWildcard ? buildProductSearchFilterRegex(rawTerm) : null;
         const terms = hasWildcard
             ? []

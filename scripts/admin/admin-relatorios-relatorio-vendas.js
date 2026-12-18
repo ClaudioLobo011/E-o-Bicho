@@ -89,9 +89,10 @@
     if (!normalized) return null;
 
     const pattern = normalized
-      .split('*')
+      .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+      .map(branch => branch.split('*')
       .map((segment) => escapeRegex(segment))
-      .join('.*');
+      .join('.*')).join('|');
 
     if (!pattern) return null;
 
@@ -591,7 +592,7 @@
 
       const searchTerm = normalizeText(state.table.filterSearch[column.key] || '');
       const filteredOptions = options.filter((option) =>
-        normalizeText(option.label).includes(searchTerm)
+        window.adminTextMatches(option.label,searchTerm)
       );
 
       const selectedSet = state.table.valueFilters[column.key];

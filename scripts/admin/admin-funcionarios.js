@@ -1732,9 +1732,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!normalized) return null;
 
     const pattern = normalized
-      .split('*')
+      .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+      .map(branch => branch.split('*')
       .map((segment) => escapeRegexValue(segment))
-      .join('.*');
+      .join('.*')).join('|');
 
     if (!pattern) return null;
 
@@ -2242,7 +2243,7 @@ document.addEventListener('DOMContentLoaded', () => {
       list.innerHTML = '';
 
       const searchTerm = normalizeTextValue(funcTableState.filterSearch[column.key] || '');
-      const filteredOptions = options.filter((option) => normalizeTextValue(option.label).includes(searchTerm));
+      const filteredOptions = options.filter((option) => window.adminTextMatches(option.label,searchTerm));
 
       const selectedSet = funcTableState.valueFilters[column.key];
       const isAllSelected = !(selectedSet instanceof Set) || selectedSet.size === options.length;

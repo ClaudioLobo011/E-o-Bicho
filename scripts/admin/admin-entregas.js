@@ -497,7 +497,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const searchTerm = bairroSearchInput.value.toLowerCase();
             document.querySelectorAll('.bairro-item').forEach(item => {
                 const name = item.querySelector('span').textContent.toLowerCase();
-                item.style.display = name.includes(searchTerm) ? '' : 'none';
+                item.style.display = window.adminTextMatches(name,searchTerm) ? '' : 'none';
             });
         });
     }

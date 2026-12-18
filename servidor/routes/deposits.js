@@ -64,7 +64,7 @@ const buildInventoryBasePipeline = ({ depositId, searchTerm, filterBarcode, filt
     };
 
     if (searchTerm) {
-        const regex = new RegExp(escapeRegExp(searchTerm), 'i');
+        const regex = require('../utils/searchWildcard').wildcardRegex(searchTerm);
         matchStage.$or = [
             { nome: regex },
             { cod: regex },
@@ -73,11 +73,11 @@ const buildInventoryBasePipeline = ({ depositId, searchTerm, filterBarcode, filt
     }
 
     if (filterBarcode) {
-        matchStage.codbarras = { $regex: new RegExp(escapeRegExp(filterBarcode), 'i') };
+        matchStage.codbarras = { $regex: require('../utils/searchWildcard').wildcardRegex(filterBarcode) };
     }
 
     if (filterName) {
-        matchStage.nome = { $regex: new RegExp(escapeRegExp(filterName), 'i') };
+        matchStage.nome = { $regex: require('../utils/searchWildcard').wildcardRegex(filterName) };
     }
 
     const pipeline = [

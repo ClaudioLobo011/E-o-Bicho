@@ -1880,7 +1880,7 @@ router.get(
     const query = { store: storeId, phoneNumberId };
 
     if (search) {
-      const regex = new RegExp(escapeRegex(search), 'i');
+      const regex = require('../utils/searchWildcard').wildcardRegex(search);
       query.$or = [{ name: regex }, { waId: regex }];
     }
 
@@ -2016,7 +2016,7 @@ router.get(
 
     const query = { $and: [{ $or: phoneFilter }] };
     if (search) {
-      const regex = new RegExp(escapeRegex(search), 'i');
+      const regex = require('../utils/searchWildcard').wildcardRegex(search);
       const digits = normalizeContactDigits(search);
       const or = [
         { nomeCompleto: regex },

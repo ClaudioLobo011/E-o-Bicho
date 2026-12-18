@@ -113,7 +113,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const filterCategories = (categories, searchTerm) => {
         return categories.reduce((acc, category) => {
-            const nameMatches = category.nome.toLowerCase().includes(searchTerm);
+            const nameMatches = window.adminTextMatches(category.nome,searchTerm);
             const filteredChildren = category.children ? filterCategories(category.children, searchTerm) : [];
             if (nameMatches || filteredChildren.length > 0) {
                 acc.push({ ...category,

@@ -14,7 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
      */
     const updateLists = () => {
         const searchTerm = searchInput.value.toLowerCase();
-        const filteredProducts = allProducts.filter(p => p.nome.toLowerCase().includes(searchTerm));
+        const filteredProducts = allProducts.filter(p => window.adminTextMatches(p.nome,searchTerm));
         
         renderAvailableProducts(filteredProducts);
         renderFeaturedProducts();

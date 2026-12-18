@@ -537,7 +537,7 @@ router.get('/buscar-usuarios', authMiddleware, requireAdmin, async (req, res) =>
     const lim = Math.min(parseInt(limit, 10) || 5, 10);
 
     const safe = String(q || '');
-    const regex = safe ? new RegExp(escapeRegex(safe), 'i') : null;
+    const regex = safe ? require('../utils/searchWildcard').wildcardRegex(safe) : null;
     const digits = safe.replace(/\D/g, '');
 
     const or = [];

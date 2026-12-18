@@ -1845,6 +1845,7 @@ const formatReportDateTime = (value) => {
 const rowMatchesReportFilter = (value, filter) => {
   const needle = normalizeReportFilterText(filter);
   if (!needle) return true;
+  if(needle.includes('+')){const branches=needle.split('+').map(term=>term.trim()).filter(term=>term.replace(/[\s*]/g,''));return !branches.length||branches.some(term=>rowMatchesReportFilter(value,term));}
   const haystack = normalizeReportFilterText(value);
   if (!needle.includes('*')) return haystack.includes(needle);
 

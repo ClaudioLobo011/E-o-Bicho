@@ -1,12 +1,12 @@
-version: 1.0.32
+version: 1.0.33
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.32/Ficha-Clinica-1.0.32-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.33/Ficha-Clinica-1.0.33-Atualizacao.exe
     sha512: >-
-      Zw5glDFFuqXQ7W4e1M34RJxBvXdN/yZtTlmlw2gZgRD+naIuKrA2bM9KOgF3T261fVf81WGD4sWqentHml1SvQ==
-    size: 118582976
+      DzOepfSf60GuPvGXzR7nXTAu3I6j+IdDOc5rPS34RxEMOj3paNCezH7/taFvR5d2xNknlzmEOeh3/6Nd9TIDxw==
+    size: 118583265
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.32/Ficha-Clinica-1.0.32-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/ficha-clinica-1.0.33/Ficha-Clinica-1.0.33-Atualizacao.exe
 sha512: >-
-  Zw5glDFFuqXQ7W4e1M34RJxBvXdN/yZtTlmlw2gZgRD+naIuKrA2bM9KOgF3T261fVf81WGD4sWqentHml1SvQ==
-releaseDate: '2026-12-18T15:05:27.102Z'
+  DzOepfSf60GuPvGXzR7nXTAu3I6j+IdDOc5rPS34RxEMOj3paNCezH7/taFvR5d2xNknlzmEOeh3/6Nd9TIDxw==
+releaseDate: '2026-12-18T22:00:27.802Z'

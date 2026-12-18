@@ -383,7 +383,7 @@ Preencha lines somente com produtos efetivamente legíveis nas fotos. Não use o
   }
   function renderList() {
     const query = normalize($('receipt-search').value), status = $('receipt-status-filter').value;
-    const rows = state.receipts.filter((receipt) => (!status || receipt.status === status) && normalize([receipt.code, receipt.reference, receipt.supplierName, receipt.companyName].join(' ')).includes(query));
+    const rows = state.receipts.filter((receipt) => (!status || receipt.status === status) && window.adminTextMatches([receipt.code, receipt.reference, receipt.supplierName, receipt.companyName].join(' '),query));
     $('receipt-list-count').textContent = `${rows.length} recebimento${rows.length === 1 ? '' : 's'}${status || query ? ' neste filtro' : ''}`;
     $('receipts-list').innerHTML = rows.length ? rows.map((receipt) => {
       const supplier = state.meta.suppliers.find((row) => idOf(row) === idOf(receipt.supplierId));
@@ -548,7 +548,7 @@ Preencha lines somente com produtos efetivamente legíveis nas fotos. Não use o
     const focus = active?.dataset.lineField ? { id: active.closest('[data-line-id]')?.dataset.lineId, field: active.dataset.lineField, start: active.selectionStart, end: active.selectionEnd } : null;
     const query = normalize($('line-search').value), filter = $('line-filter').value;
     const rows = state.receipt.lines.map((line, index) => ({ line, index })).filter(({ line }) => {
-      if (!normalize([line.description, line.productName, line.supplierCode, line.barcode, ...(line.kit?.components || []).flatMap((part) => [part.label, part.productName, part.barcode])].join(' ')).includes(query)) return false;
+      if (!window.adminTextMatches([line.description, line.productName, line.supplierCode, line.barcode, ...(line.kit?.components || []).flatMap((part) => [part.label, part.productName, part.barcode])].join(' '),query)) return false;
       return filter === 'all' || (filter === 'pending' && lineIssues(line).length) || (filter === 'unknown' && (isKit(line) ? line.kit.components.some((part) => !part.productId) : !line.productId)) || (filter === 'difference' && hasDifference(line)) || (filter === 'conversion' && !line.conversionConfirmed) || (filter === 'ready' && !lineIssues(line).length);
     });
     const disabled = isClosed() ? ' disabled' : '';
@@ -669,10 +669,9 @@ Preencha lines somente com produtos efetivamente legíveis nas fotos. Não use o
     if (!state.products) { $('product-results').innerHTML = '<p class="rr-line-placeholder">Carregando catálogo…</p>'; return; }
     const query = normalize($('product-search').value);
     if (query.length < 2) { $('product-results').innerHTML = '<p class="rr-line-placeholder">Digite pelo menos dois caracteres para buscar no catálogo.</p>'; return; }
-    const terms = query.split(/\s+/).filter(Boolean);
     const matches = state.products.filter((product) => {
       const haystack = normalize([product.nome, product.cod, product.codbarras, ...(product.codigosComplementares || []).map((value) => typeof value === 'object' ? value.codigo || value.codbarras || value.barcode : value)].join(' '));
-      return terms.every((term) => haystack.includes(term));
+      return window.adminTextMatchesWords(haystack,query);
     }).slice(0, 60);
     $('product-results').innerHTML = matches.length ? matches.map((product) => `<button class="rr-product-option" data-select-product="${escape(product._id)}"><i class="fas fa-box" aria-hidden="true"></i><div><strong>${escape(product.nome)}</strong><p>Cód. ${escape(product.cod || '—')} · Barras ${escape(product.codbarras || '—')} · ${escape(product.unidade || 'UN')}</p>${product.inativo ? '<span class="rr-badge is-amber">Inativo · pode vincular à conferência</span>' : ''}</div><i class="fas fa-plus" aria-hidden="true"></i></button>`).join('') : '<p class="rr-line-placeholder">Nenhum cadastro corresponde à busca. Tente outro nome ou código; a linha pode continuar pendente.</p>';
   }

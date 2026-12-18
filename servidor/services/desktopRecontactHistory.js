@@ -32,8 +32,8 @@ async function scopeFor(store){
   const pdvs=await Pdv.find({empresa:store}).select('_id').lean();
   return {$or:[{empresa:store},{empresa:null,pdv:{$in:pdvs.map(p=>p._id)}}]};
 }
-const itemFields=['productId','produtoId','id','_id','serviceId','itemType','type','name','nome','descricao','description','productName','code','codigo','cod','sku','barcode','quantity','quantidade','qtd','unitPrice','valorUnitario','preco','total','totalValue','valorTotal'];
-const snapshotFields=['name','nome','serviceId','itemType','type','code','barcode'];
+const itemFields=['productId','produtoId','id','_id','serviceId','itemType','type','tipo','name','nome','descricao','description','productName','code','codigo','cod','sku','barcode','quantity','quantidade','qtd','qty','unitPrice','valorUnitario','preco','price','total','totalValue','valorTotal','subtotal'];
+const snapshotFields=['name','nome','serviceId','itemType','type','tipo','code','barcode'];
 function compactStage(priority){
   const p='$payload.';
   const mapItem=Object.fromEntries([...itemFields.map(key=>[key,'$$item.'+key]),['payload',Object.fromEntries(snapshotFields.map(key=>[key,'$$item.payload.'+key]))]]);
@@ -68,12 +68,12 @@ function compact(row){
     status:cancelled.includes(row.rawStatus)||row.cancellation?'cancelled':'completed',
     customerId:row.customerId,customerName:row.customerName,registered:true,
     items:(row.items||[]).flatMap(i=>{
-      const p=i.payload||{},kind=text(i.itemType||i.type||p.itemType||p.type).toLowerCase();
-      if(['service','servico','serviço'].includes(kind)||i.serviceId||p.serviceId)return [];
-      const quantity=Number(i.quantity??i.quantidade??i.qtd??0),unit=Number(i.unitPrice??i.valorUnitario??i.preco??0);
-      const total=Number(i.total??i.totalValue??i.valorTotal??quantity*unit);
+      const p=i.payload||{},kind=text(i.itemType||i.type||i.tipo||p.itemType||p.type||p.tipo).toLowerCase();
+      const serviceId=text(i.serviceId||p.serviceId),isService=['service','servico','serviço'].includes(kind)||Boolean(serviceId);
+      const quantity=Number(i.quantity??i.quantidade??i.qtd??i.qty??0),unit=Number(i.unitPrice??i.valorUnitario??i.preco??i.price??0);
+      const total=Number(i.total??i.totalValue??i.valorTotal??i.subtotal??quantity*unit);
       if(!Number.isFinite(quantity)||!Number.isFinite(total)||quantity<=0)return [];
-      return [{productId:text(i.productId||i.produtoId||i.id||i._id),name:text(p.name||p.nome||i.name||i.nome||i.descricao||i.description||i.productName),
+      return [{productId:text(i.productId||i.produtoId||i.id||i._id||serviceId),serviceId,itemType:isService?'service':'product',name:text(p.name||p.nome||i.name||i.nome||i.descricao||i.description||i.productName),
         code:text(i.code||i.codigo||i.cod||i.sku||p.code),barcode:text(i.barcode||p.barcode),quantity,total}];
     }),
   };

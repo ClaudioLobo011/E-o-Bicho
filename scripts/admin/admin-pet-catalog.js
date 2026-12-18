@@ -51,10 +51,11 @@
   function render() {
     if (!catalog) return;
     const typeNames = new Map(catalog.types.map(row => [row.id, row.name]));
-    const match = PetCatalog.normalize(filter.value).split('*').filter(Boolean);
+    const branches = PetCatalog.normalize(filter.value).split('+').map(term=>term.trim()).filter(term=>term.replace(/[\s*]/g,'')).map(term=>term.split('*').filter(Boolean));
     const rows = catalog[kind].map(row => ({ ...row, typeLabel: typeNames.get(row.type) || '', sizeLabel: catalog.sizes[row.size] || 'Sem porte' }));
     const visible = rows.filter(row => {
       const haystack = PetCatalog.normalize([row.code, row.name, ...(isBreed ? [row.typeLabel, row.sizeLabel] : [])].join(' '));
+      return !branches.length||branches.some(match=>{
       let start = 0;
       for (const part of match) {
         const found = haystack.indexOf(part, start);
@@ -62,6 +63,7 @@
         start = found + part.length;
       }
       return true;
+      });
     });
     visible.sort((a, b) => String(a[sort]).localeCompare(String(b[sort]), 'pt-BR', { numeric: true }) * (ascending ? 1 : -1));
     body.replaceChildren(...visible.map(row => {

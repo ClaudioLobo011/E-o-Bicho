@@ -224,13 +224,30 @@ function escapeAdminTableRegex(value) {
   return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// Shared by the text filters outside the generic table component as well.
+const adminFilterRegexCache=new Map();
+window.adminTextMatches = (value, query) => {
+  const key=normalizeAdminTableText(query);
+  if(!adminFilterRegexCache.has(key)){
+    if(adminFilterRegexCache.size>=64)adminFilterRegexCache.clear();
+    adminFilterRegexCache.set(key,buildAdminTableFilterRegex(key));
+  }
+  const re=adminFilterRegexCache.get(key);
+  return !re||re.test(normalizeAdminTableText(value));
+};
+window.adminTextMatchesWords = (value, query) => {
+  const branches=normalizeAdminTableText(query).split('+').map(term=>term.trim()).filter(term=>term.replace(/[\s*]/g,''));
+  return !branches.length||branches.some(term=>term.includes('*')?window.adminTextMatches(value,term):term.split(/\s+/).every(word=>window.adminTextMatches(value,word)));
+};
+
 function buildAdminTableFilterRegex(rawValue) {
   const normalized = normalizeAdminTableText(rawValue);
   if (!normalized) return null;
   const pattern = normalized
-    .split('*')
+    .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+    .map(branch => branch.split('*')
     .map((segment) => escapeAdminTableRegex(segment))
-    .join('.*');
+    .join('.*')).join('|');
   if (!pattern) return null;
   try {
     return new RegExp(pattern, 'i');

@@ -10,12 +10,14 @@ test('store-wide history: archived backup, snapshots, web orders, deduplication 
   await User.collection.insertOne({_id:client,role:'cliente',nomeCompleto:'Cliente cadastrado',cpf:'123.456.789-09'});
   const make=(id,customerId=String(client),status='completed')=>({id,saleCode:id,customerId,customerName:'Cliente cadastrado',createdAt:'2025-03-01T15:00:00.000Z',status,items:[{productId:'p1',name:'Ração',quantity:1,total:14.9}]});
   const mirror=(payload,empresa=store,source=pdv)=>({empresa,pdv:source,saleId:payload.id,saleCode:payload.saleCode,createdAtFromEntity:new Date(payload.createdAt),payload});
-  await Sale.collection.insertMany([mirror(make('ZETTA-NOTA-1'),store,archive),mirror(make('CANCELADO',String(client),'cancelled')),mirror(make('ANONIMO','')),mirror(make('CADASTRO-INEXISTENTE',String(oid()))),mirror(make('OUTRA-LOJA'),other)]);
+  const service={serviceId:'s1',tipo:'servico',nome:'Banho',quantidade:1,valorTotal:50};
+  await Sale.collection.insertMany([mirror(make('ZETTA-NOTA-1'),store,archive),mirror({...make('SERVICO-HISTORICO'),items:[service]},store,archive),mirror(make('CANCELADO',String(client),'cancelled')),mirror({...make('ANONIMO',''),items:[service]}),mirror(make('CADASTRO-INEXISTENTE',String(oid()))),mirror(make('OUTRA-LOJA'),other)]);
   await State.collection.insertOne({empresa:store,pdv,completedSales:[make('CANCELADO'),make('LEGADO'),{...make('DOCUMENTO',''),customerDocument:'12345678909'}]});
   await Cash.collection.insertOne({empresa:store,pdv,completedSalesSnapshot:[make('CAIXA'),make('LEGADO')]});
   await WebOrder.collection.insertOne({store:{id:store},customer:{id:client},code:'SITE',createdAt:new Date('2025-03-01T15:00:00Z'),status:'RECEBIDO',payment:{status:'approved'},items:[{name:'Ração',quantity:1,total:14.9}]});
   const sales=[];let cursor='';do{const result=await history.page(store,{start:'2025-03-01',end:'2025-03-01',limit:2,cursor});sales.push(...result.sales);cursor=result.nextCursor;}while(cursor);
-  assert.deepEqual(sales.map(x=>x.code).sort(),['CAIXA','CANCELADO','DOCUMENTO','LEGADO','SITE','ZETTA-NOTA-1']);
+  assert.deepEqual(sales.map(x=>x.code).sort(),['CAIXA','CANCELADO','DOCUMENTO','LEGADO','SERVICO-HISTORICO','SITE','ZETTA-NOTA-1']);
   assert.equal(sales.find(x=>x.code==='CANCELADO').status,'cancelled');assert.ok(sales.every(x=>x.registered));
   assert.equal(sales.find(x=>x.code==='ZETTA-NOTA-1').items[0].total,14.9);
+  assert.deepEqual(sales.find(x=>x.code==='SERVICO-HISTORICO').items[0],{productId:'s1',serviceId:'s1',itemType:'service',name:'Banho',code:'',barcode:'',quantity:1,total:50});
 });

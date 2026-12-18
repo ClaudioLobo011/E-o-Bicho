@@ -3,6 +3,7 @@ const router = express.Router();
 const SearchTerm = require('../models/SearchTerm');
 const Product = require('../models/Product');
 const { applyProductImageUrls } = require('../utils/productImageUrl');
+const {wildcardRegex}=require('../utils/searchWildcard');
 
 function normalize(str) {
   return String(str || '')
@@ -49,7 +50,7 @@ router.get('/suggest', async (req, res) => {
     const norm = normalize(q);
     let terms = [];
     if (norm) {
-      terms = await SearchTerm.find({ term: { $regex: '^' + norm } })
+      terms = await SearchTerm.find({ term: { $regex: new RegExp('^(?:'+wildcardRegex(norm).source+')','i') } })
         .sort({ count: -1, lastSearchedAt: -1 })
         .limit(limit)
         .lean();
@@ -59,7 +60,7 @@ router.get('/suggest', async (req, res) => {
     // Produtos sugeridos (usa searchableString)
     const productFilters = { naoMostrarNoSite: { $ne: true } };
     if (norm) {
-      productFilters.searchableString = { $regex: norm, $options: 'i' };
+      productFilters.searchableString = { $regex: wildcardRegex(norm) };
     }
 
     const products = await Product.find(productFilters)

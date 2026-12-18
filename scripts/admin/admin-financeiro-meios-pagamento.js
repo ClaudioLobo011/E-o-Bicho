@@ -268,7 +268,7 @@
       : accounts.filter((account) => {
           const name = (account?.name || '').toLowerCase();
           const code = (account?.code || '').toLowerCase();
-          return name.includes(term) || code.includes(term);
+          return window.adminTextMatches(name,term) || window.adminTextMatches(code,term);
         });
 
     state.filteredAccountingAccounts = filtered;
@@ -326,10 +326,10 @@
           const digit = (account?.accountDigit || '').toLowerCase();
           const combined = `${number}${digit ? `-${digit}` : ''}`;
           return (
-            alias.includes(term) ||
-            bankName.includes(term) ||
-            agency.includes(term) ||
-            combined.toLowerCase().includes(term)
+            window.adminTextMatches(alias,term) ||
+            window.adminTextMatches(bankName,term) ||
+            window.adminTextMatches(agency,term) ||
+            window.adminTextMatches(combined,term)
           );
         });
 

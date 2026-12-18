@@ -214,7 +214,7 @@
     const renderList = (term = '') => {
       const needle = String(term || '').trim().toLowerCase();
       const filtered = needle
-        ? printers.filter((printer) => printer.toLowerCase().includes(needle))
+        ? printers.filter((printer) => window.adminTextMatches(printer,needle))
         : printers;
       list.innerHTML = '';
       if (!filtered.length) {

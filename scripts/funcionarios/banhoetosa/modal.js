@@ -998,8 +998,9 @@ async function renderAgendaCustomerPetBreedSuggestions() {
   if (!input || !container) return;
   await refreshAgendaCustomerPetBreedOptions();
   const term = normalizeAgendaCustomerPetText(input.value);
+  const branches=term.split('+').map(part=>part.trim()).filter(part=>part.replace(/[\s*]/g,'')).map(part=>part.split('*').filter(Boolean));
   agendaCustomerPetBreedFilteredOptions = (agendaCustomerPetBreedOptions || [])
-    .filter((item) => !term || normalizeAgendaCustomerPetText(item).includes(term))
+    .filter(item=>{const value=normalizeAgendaCustomerPetText(item);return !branches.length||branches.some(parts=>{let end=0;return parts.every(part=>{const at=value.indexOf(part,end);if(at<0)return false;end=at+part.length;return true;});});})
     .slice(0, 80);
   if (!agendaCustomerPetBreedFilteredOptions.length) {
     closeAgendaCustomerPetBreedSuggestions();

@@ -203,7 +203,7 @@ router.get('/', requireAuth, authorizeRoles(...allowedRoles), async (req, res) =
     if (sourceScreen) filters.sourceScreen = sourceScreen;
     if (sourceType) filters.sourceType = sourceType;
     if (search) {
-      const regex = new RegExp(escapeRegExp(search), 'i');
+      const regex = require('../utils/searchWildcard').wildcardRegex(search);
       filters.$or = [
         { productCode: regex },
         { productName: regex },
@@ -306,7 +306,7 @@ router.get('/products', requireAuth, authorizeRoles(...allowedRoles), async (req
     const limit = Number.isFinite(limitParsed) ? Math.min(Math.max(limitParsed, 1), 50) : 20;
     const filters = {};
     if (search) {
-      const regex = new RegExp(escapeRegExp(search), 'i');
+      const regex = require('../utils/searchWildcard').wildcardRegex(search);
       filters.$or = [{ nome: regex }, { cod: regex }, { codbarras: regex }];
     }
     const products = await Product.find(filters, { nome: 1, cod: 1, codbarras: 1 })

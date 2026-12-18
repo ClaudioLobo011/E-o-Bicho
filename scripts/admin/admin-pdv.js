@@ -6791,7 +6791,7 @@
     await refreshCustomerPetBreedOptions();
     const term = normalizeCustomerPetText(input.value);
     const options = (customerModalPetBreedOptions || [])
-      .filter((item) => !term || normalizeCustomerPetText(item).includes(term))
+      .filter((item) => window.adminTextMatches(item,term))
       .slice(0, 80);
     if (!options.length) {
       closeCustomerPetBreedSuggestions();
@@ -7651,7 +7651,7 @@
     if (queryRaw.trim() === '*') {
       filtered = sellers;
     } else if (normalizedQuery) {
-      filtered = sellers.filter((seller) => normalizeKeyword(seller.nome || '').includes(normalizedQuery));
+      filtered = sellers.filter((seller) => window.adminTextMatches(seller.nome,normalizedQuery));
     }
     if (!filtered.length) {
       empty.textContent = `Nenhum vendedor encontrado para "${queryRaw}".`;
@@ -27938,6 +27938,7 @@ const debitUsedCustomerCredit = async () => {};
 
   const getPdvProductSearchLookupTerm = (rawTerm) => {
     const normalized = String(rawTerm || '').trim();
+    if(normalized.includes('+'))return normalized;
     const segments = normalized
       .split('*')
       .map((segment) => segment.trim())
@@ -27949,7 +27950,7 @@ const debitUsedCustomerCredit = async () => {};
   const buildWildcardMatcher = (rawTerm) => {
     const normalized = String(rawTerm || '').trim();
     if (!normalized) return null;
-    const escaped = normalized.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+    const escaped = normalized.split('+').map(term=>term.trim()).filter(term=>term.replace(/[\s*]/g,'')).map(term=>term.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')).join('|');
     try {
       return new RegExp(escaped, 'i');
     } catch (error) {

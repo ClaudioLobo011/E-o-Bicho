@@ -337,7 +337,7 @@
       ]
         .join(' ')
         .toLowerCase();
-      return haystack.includes(term);
+      return window.adminTextMatches(haystack,term);
     });
   }
 

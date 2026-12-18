@@ -849,9 +849,10 @@
     const normalized = normalizeItemText(rawValue || '');
     if (!normalized) return null;
     const pattern = normalized
-      .split('*')
+      .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+      .map(branch => branch.split('*')
       .map((segment) => escapeItemRegex(segment))
-      .join('.*');
+      .join('.*')).join('|');
     if (!pattern) return null;
     try {
       return new RegExp(pattern, 'i');
@@ -1176,9 +1177,10 @@
     const normalized = normalizeItemText(rawValue || '');
     if (!normalized) return null;
     const pattern = normalized
-      .split('*')
+      .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+      .map(branch => branch.split('*')
       .map((segment) => escapeItemRegex(segment))
-      .join('.*');
+      .join('.*')).join('|');
     if (!pattern) return null;
     try {
       return new RegExp(pattern, 'i');
@@ -1795,9 +1797,10 @@
     const normalized = normalizeKeyword(rawValue || '');
     if (!normalized) return null;
     const pattern = normalized
-      .split('*')
+      .split('+').map(branch => branch.trim()).filter(branch => branch.replace(/[\s*]/g, ''))
+      .map(branch => branch.split('*')
       .map((segment) => String(segment || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join('.*');
+      .join('.*')).join('|');
     if (!pattern) return null;
     try {
       return new RegExp(pattern, 'i');
@@ -1808,6 +1811,7 @@
 
   function resolveLookupServerSearchTerm(rawTerm) {
     const normalized = normalizeString(rawTerm);
+    if(normalized.includes('+'))return normalized;
     if (!normalized.includes('*')) return normalized;
     const parts = normalized
       .split('*')
@@ -7013,7 +7017,7 @@
     const filtered = normalizedFilter
       ? values.filter((value) => {
         const desc = normalizeItemText(cestOptionsCache.descriptions.get(value) || '');
-        return normalizeItemText(value).includes(normalizedFilter) || desc.includes(normalizedFilter);
+        return window.adminTextMatches(normalizeItemText(value),normalizedFilter) || window.adminTextMatches(desc,normalizedFilter);
       })
       : values;
     dropdown.innerHTML = '';
