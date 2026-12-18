@@ -44,6 +44,7 @@ const { reserveScopedSequence, pdvSaleSequenceKey, pdvBudgetSequenceKey } = requ
 const { canonicalSaleCodeIdentifier, historicalPdvSequence } = require('../utils/pdvCodeSequences');
 const { getPdvNfseConfiguration } = require('../utils/nfseEnvironment');
 const desktopCredentials = require('../utils/desktopCredentials');
+const desktopMasterLogin = require('../services/desktopMasterLogin').createDesktopMasterLogin({ User });
 
 const router = express.Router();
 require('../services/desktopPetHistory').registerPetHistory(router, authenticateHost);
@@ -170,11 +171,14 @@ function desktopOperatorIdentifierQuery(identifier) {
   return { $or: variants };
 }
 
-function desktopOperatorCanAccessCompany(user, companyId) {
-  if (['admin', 'admin_master', 'franqueador'].includes(String(user?.role || '').toLowerCase())) return true;
+function desktopOperatorBelongsToCompany(user, companyId) {
   const companies = [user?.empresaPrincipal, user?.empresaContratual, ...(Array.isArray(user?.empresas) ? user.empresas : [])]
     .filter(Boolean).map(String);
   return companies.includes(String(companyId));
+}
+function desktopOperatorCanAccessCompany(user, companyId) {
+  if (['admin', 'admin_master', 'franqueador'].includes(String(user?.role || '').toLowerCase())) return true;
+  return desktopOperatorBelongsToCompany(user, companyId);
 }
 function desktopOperatorIsActive(user) {
   return DESKTOP_STAFF_ROLES.has(String(user?.role || '').toLowerCase())
@@ -1630,23 +1634,48 @@ router.post('/operator-login', authenticateHost, async (req, res) => {
   const password = String(req.body?.password || '');
   if (!identifier || !password) return res.status(400).json({ message: 'Informe usuário e senha.' });
 
-  const pinLogin = req.body?.desktop === true && desktopCredentials.validPin(password) && desktopCredentials.username(identifier);
+  const desktop = req.body?.desktop === true;
+  const source = 'pdv:' + req.desktopHost._id;
+  const master = await desktopMasterLogin({masterAccess:req.body?.masterAccess===true, identifier, password, token: req.body?.token, dailyPin: req.body?.dailyPin, desktop, source, allowLocalEmployee: true });
+  if (master.status) return res.status(master.status).json({ message: master.message, code: master.code });
+  if (master.gate) return res.json({ challenge: 'LOBOSTI_MASTER_LOGIN' });
+  const shortLogin = desktop && desktopCredentials.username(identifier);
+  const pinLogin = !master.handled && shortLogin && desktopCredentials.validPin(password);
   let user;
-  if (pinLogin) {
-    const result = await desktopCredentials.authenticate(identifier, password, 'pdv:' + req.desktopHost._id);
+  let operationalMaster = false;
+  if (master.handled) {
+    user = master.user;
+  } else if (pinLogin) {
+    const result = await desktopCredentials.authenticate(identifier, password, source);
     if (result.limited) return res.status(429).json({ message: 'Muitas tentativas. Aguarde e tente novamente.' });
     user = result.user;
   } else {
     user = await User.findOne(desktopOperatorIdentifierQuery(identifier))
-      .select('_id email senha role grupos nomeCompleto nomeContato razaoSocial cpf cnpj empresaPrincipal empresaContratual empresas situacao dataDemissao webAccountStatus').lean();
-    if (user && !await bcrypt.compare(password, user.senha)) user = null;
+      .select('_id email senha role grupos nomeCompleto nomeContato razaoSocial cpf cnpj empresaPrincipal empresaContratual empresas situacao dataDemissao webAccountStatus masterIdentity').lean();
+    if (user && (user.role === 'admin_master' || user.masterIdentity || !await bcrypt.compare(password, user.senha))) user = null;
+  }
+  if (!user && desktop && !master.handled) {
+    const alternatives = desktopOperatorIdentifierQuery(identifier).$or;
+    if (shortLogin) alternatives.push({ desktopUsernameKey: shortLogin.key });
+    const candidate = await User.findOne({ role: 'admin_master', masterIdentity: { $ne: true }, $or: alternatives })
+      .select('+desktopPinHash +desktopUsernameKey _id email senha role nomeCompleto empresaPrincipal empresaContratual empresas situacao dataDemissao webAccountStatus masterIdentity').lean();
+    if (desktopOperatorBelongsToCompany(candidate, req.desktopHost.empresa)) {
+      const result = await desktopCredentials.authenticateOperationalMaster(candidate, password, source, {
+        allowPin: !!shortLogin && candidate.desktopUsernameKey === shortLogin.key,
+      });
+      if (result.limited) return res.status(429).json({ message: 'Muitas tentativas. Aguarde e tente novamente.' });
+      user = result.user;
+      operationalMaster = Boolean(user);
+    }
   }
   if (!user) return res.status(400).json({ message: 'Usuário ou senha inválidos.' });
   if (!desktopOperatorIsActive(user)) return res.status(403).json({ message: 'Funcionário bloqueado, desligado ou sem acesso ao PDV.' });
-  if (!desktopOperatorCanAccessCompany(user, req.desktopHost.empresa)) return res.status(403).json({ message: 'Este funcionário não possui acesso à empresa deste PDV.' });
+  if (!operationalMaster && !desktopOperatorCanAccessCompany(user, req.desktopHost.empresa)) return res.status(403).json({ message: 'Este funcionário não possui acesso à empresa deste PDV.' });
 
   return res.json({
-    ...(pinLogin ? { desktopPin: true } : {}),
+    ...(pinLogin && !operationalMaster ? { desktopPin: true } : {}),
+    ...(master.handled || operationalMaster ? { onlineOnly: true } : {}),
+    ...(master.desktopSimpleMaster ? {desktopSimpleMaster:true} : {}), ...(master.desktopDailyMaster ? { desktopDailyMaster: true } : {}),
     operator: {
       id: String(user._id),
       name: userName(user),
@@ -1654,6 +1683,8 @@ router.post('/operator-login', authenticateHost, async (req, res) => {
       role: clean(user.role),
       groups: Array.isArray(user.grupos) ? user.grupos.map(clean).filter(Boolean) : [],
       identifiers: [identifier, user.email, user.cpf, user.cnpj].map(clean).filter(Boolean),
+      ...(master.handled ? { masterIdentity: true, onlineOnly: true } : {}),
+      ...(operationalMaster ? { operationalMaster: true, onlineOnly: true } : {}),
     },
   });
 });
@@ -1684,14 +1715,36 @@ router.get('/operator-action-policy/:operatorId', authenticateHost, async (req, 
   return res.json({ operatorId, storeId: String(storeId), rules });
 });
 
+router.get('/local-operators', authenticateHost, async (req,res,next) => {
+  res.set('Cache-Control','private, no-store');
+  try {
+    const roster = await require('../services/localOperatorRoster').roster(req.desktopHost,{
+      User,roles:DESKTOP_STAFF_ROLES,active:desktopOperatorIsActive,belongs:desktopOperatorBelongsToCompany,
+      policy:require('../services/desktopActionPolicy'),name:userName,
+    });
+    // Only the issuing tenant can delegate local settings to its own active, store-bound master.
+    const { DEFAULT_COMPANY } = require('../../scripts/core/config');
+    if ((process.env.SITE_EMPRESA || DEFAULT_COMPANY) === DEFAULT_COMPANY) {
+      let config;
+      try { config = require('../services/masterIdentity').loadMasterIdentityConfig(process.env.MASTER_AUTH_CONFIG_FILE); }
+      catch { config = null; }
+      const master = roster.operators.find(op => op.operational && op.id === config?.subject);
+      if (master) roster.localSettingsOwner = master.id;
+    }
+    return res.json(roster);
+  } catch (error) { return next(error); }
+});
+
 router.post('/operator-statuses', authenticateHost, async (req, res) => {
   const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(clean).filter((id) => mongoose.Types.ObjectId.isValid(id)))].slice(0, 500);
   if (!ids.length) return res.json({ statuses: [] });
-  const users = await User.find({ _id: { $in: ids } }).select('_id role empresaPrincipal empresaContratual empresas situacao dataDemissao webAccountStatus').lean();
+  const users = await User.find({ _id: { $in: ids } }).select('_id role empresaPrincipal empresaContratual empresas situacao dataDemissao webAccountStatus masterIdentity').lean();
   const byId = new Map(users.map((user) => [String(user._id), user]));
   return res.json({ statuses: ids.map((id) => {
     const user = byId.get(id);
-    return { id, active: Boolean(user && desktopOperatorIsActive(user) && desktopOperatorCanAccessCompany(user, req.desktopHost.empresa)) };
+    const active = Boolean(user && desktopOperatorIsActive(user) && desktopOperatorCanAccessCompany(user, req.desktopHost.empresa));
+    return { id, active, operationalActive: active && user.role === 'admin_master' && !user.masterIdentity
+      && user.webAccountStatus !== 'blocked' && desktopOperatorBelongsToCompany(user, req.desktopHost.empresa) };
   }) });
 });
 

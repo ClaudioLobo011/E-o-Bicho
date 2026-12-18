@@ -2,8 +2,14 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { employeeLoginBlocked } = require('../utils/employeeSituation');
 const { isAdminMasterModeActive, resolveEffectiveRole } = require('../utils/adminMasterMode');
+const { getOperationalIdentity } = require('./desktopOperationalIdentity');
 
 async function authMiddleware(req, res, next) {
+    const operational = getOperationalIdentity(req);
+    if (operational) {
+        req.user = { ...operational, storeIds: [...operational.storeIds] };
+        return next();
+    }
     const authHeader = req.headers['authorization'];
     if (!authHeader) {
         return res.status(401).json({ message: 'Token nao fornecido' });

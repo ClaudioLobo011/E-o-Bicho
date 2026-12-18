@@ -83,11 +83,17 @@ function createAttemptLimiter(now = Date.now) {
 }
 
 function readCredentials(body) {
-  const { identifier, senha, token } = body || {};
+  const { identifier, senha, token, dailyPin, gateOnly } = body || {};
   if (typeof identifier !== 'string' || typeof senha !== 'string') return null;
   if (!identifier.trim() || identifier.length > 254 || !senha.length || senha.length > 1024 ||
       (token !== undefined && (typeof token !== 'string' || !/^\d{6}$/.test(token)))) return null;
-  return { identifier: identifier.trim().toLowerCase(), senha, token };
+  if (body.desktop === true && dailyPin !== undefined && (typeof dailyPin !== 'string' || !/^\d{6}$/.test(dailyPin))) return null;
+  return { identifier: identifier.trim().toLowerCase(), senha, token, ...(body.desktop === true ? {
+    desktop: true,
+    ...(body.masterAccess === true ? { masterAccess: true } : {}),
+    ...(typeof dailyPin === 'string' ? { dailyPin } : {}),
+    ...(gateOnly === true ? { gateOnly: true } : {}),
+  } : {}) };
 }
 
 async function authenticateWithProvider(config, credentials) {
@@ -98,8 +104,9 @@ async function authenticateWithProvider(config, credentials) {
     signal: AbortSignal.timeout(5000),
     redirect: 'error',
   });
-  if ([401, 428, 429].includes(response.status)) return { status: response.status };
+  if ([401, 404, 428, 429].includes(response.status)) return { status: response.status };
   if (!response.ok) throw new Error('Provedor de acesso administrativo indisponível.');
+  if (response.status === 204 && credentials.gateOnly === true) return { status: 204 };
   const identity = await response.json();
   if (identity.id !== config.subject || typeof identity.email !== 'string' || typeof identity.name !== 'string') {
     throw new Error('Resposta inesperada do provedor de acesso administrativo.');

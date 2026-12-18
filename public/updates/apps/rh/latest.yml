@@ -1,12 +1,12 @@
-version: 1.0.12
+version: 1.0.13
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/rh-1.0.12/RH-1.0.12-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/rh-1.0.13/RH-1.0.13-Atualizacao.exe
     sha512: >-
-      QN3VFiDY+xnWqPpFAh9UR7MLgwuBMd8FsPJEl1Bf0mW8YPphSkPaZI1O5dbsq9W05PpCEQgQ0vFpyRpHz9oMVQ==
-    size: 102636587
+      EguqZ/nOED4SWV8cGY9ZC9vFH4DrRue5GcfoOOZ5L0GmOnKUqzDv7Ynou0i5TEV6LHiZq1NAct+YxtVyD+RD5A==
+    size: 119912650
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/rh-1.0.12/RH-1.0.12-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/rh-1.0.13/RH-1.0.13-Atualizacao.exe
 sha512: >-
-  QN3VFiDY+xnWqPpFAh9UR7MLgwuBMd8FsPJEl1Bf0mW8YPphSkPaZI1O5dbsq9W05PpCEQgQ0vFpyRpHz9oMVQ==
-releaseDate: '2026-12-10T03:50:05.465Z'
+  EguqZ/nOED4SWV8cGY9ZC9vFH4DrRue5GcfoOOZ5L0GmOnKUqzDv7Ynou0i5TEV6LHiZq1NAct+YxtVyD+RD5A==
+releaseDate: '2026-12-18T01:40:57.052Z'

@@ -11,6 +11,7 @@ const jwt = require('jsonwebtoken');
 const { MongoClient, ObjectId } = require('mongodb');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { masterIdentifierDigests } = require('../../services/masterIdentity');
+const { dailyPin } = require('../../services/desktopDailyMasterPin');
 
 const startApi = async (environment, t) => {
   const child = spawn(process.execPath, ['-e', `
@@ -100,7 +101,8 @@ test('autentica o master na origem e emite apenas sessões locais, preservando c
   await otherUsers.insertOne({ _id: localCustomerId, email, role: 'cliente', senha: await bcrypt.hash(localPassword, 4) });
 
   const env = { TEST_MONGO_URI: uri, MASTER_AUTH_CONFIG_FILE: config, TOTP_SECRET_KEY: totp.key };
-  const provider = await startApi({ ...env, SITE_EMPRESA: 'e_o_bicho', TEST_DB: 'source', JWT_SECRET: 'source-secret' }, childScope);
+  const dailySecret = randomBytes(32).toString('hex');
+  const provider = await startApi({ ...env, SITE_EMPRESA: 'e_o_bicho', TEST_DB: 'source', JWT_SECRET: 'source-secret', DESKTOP_DAILY_MASTER_SECRET: dailySecret }, childScope);
   await fs.writeFile(config, JSON.stringify({ ...shared, origin: new URL(provider).origin }));
   const palace = await startApi({ ...env, SITE_EMPRESA: 'palace_do_pet', TEST_DB: 'palace', JWT_SECRET: 'palace-secret' }, childScope);
   const other = await startApi({ ...env, SITE_EMPRESA: 'outra_empresa', TEST_DB: 'other', JWT_SECRET: 'other-secret' }, childScope);
@@ -119,6 +121,15 @@ test('autentica o master na origem e emite apenas sessões locais, preservando c
   assert.equal(decoded.exp - decoded.iat, 3600);
   assert.equal(decoded.role, 'admin_master');
   assert.equal((await palaceUsers.findOne({ _id: id })).senha, '!');
+  const desktopNonce=randomBytes(16).toString('hex'),desktopPin='000123';
+  const desktopHash=createHmac('sha256','source-secret').update('pin\0'+desktopNonce+':'+desktopPin).digest('hex');
+  await sourceUsers.updateOne({_id:id},{$set:{desktopUsername:'MasterCurto',desktopUsernameKey:'mastercurto',desktopPinHash:desktopNonce+':'+desktopHash}});
+  const providerHeaders={Authorization:'Bearer '+secret};
+  assert.equal((await post(provider,'/master/validate',{identifier:'MasterCurto',senha:desktopPin,desktop:true},providerHeaders)).status,428);
+  assert.equal((await post(provider,'/master/validate',{identifier:'MasterCurto',senha:'999999',desktop:true},providerHeaders)).status,401);
+  assert.equal((await post(provider,'/master/validate',{identifier:'MasterCurto',senha:desktopPin,desktop:true,token:totp.code()},providerHeaders)).status,200);
+  assert.equal((await post(provider,'/master/validate',{identifier:'FuncionarioNormal',senha:desktopPin,desktop:true},providerHeaders)).status,404);
+  assert.notEqual((await post(palace,'/login',{identifier:'MasterCurto',senha:desktopPin,desktop:true,token:totp.code()})).status,200);
   for (const identifier of [identifiers.cpf, '52998224725', identifiers.cnpj, '+55 (21) 98765-4321']) {
     const result = await post(palace, '/login', { identifier, senha });
     assert.equal(result.status, 428);
@@ -151,6 +162,26 @@ test('autentica o master na origem e emite apenas sessões locais, preservando c
   assert.equal(secondLogin.status, 200);
   assert.equal((await check(other, (await secondLogin.json()).token)).status, 200);
   assert.equal((await check(other, session.token)).status, 403);
+  const simple = {desktop:true, masterAccess:true, identifier:'MasterCurto', senha:desktopPin};
+  assert.equal((await post(provider,'/master/validate',simple)).status,404);
+  assert.equal((await post(provider,'/master/validate',{...simple,senha:'999999'},providerHeaders)).status,401);
+  assert.equal((await post(provider,'/master/validate',{...simple,identifier:'FuncionarioNormal'},providerHeaders)).status,404);
+  assert.equal((await post(provider,'/master/validate',simple,providerHeaders)).status,200);
+  assert.equal((await post(provider,'/master/validate',{...simple,identifier:email,senha},providerHeaders)).status,200);
+  assert.equal((await post(palace,'/login',{...simple,identifier:email,senha})).status,428);
+  const daily = dailyPin(dailySecret);
+  assert.equal((await post(provider, '/master/validate', { identifier: 'LobosTI', senha: daily, dailyPin: daily, gateOnly: true, desktop: true }, providerHeaders)).status, 204);
+  assert.equal((await post(provider, '/master/validate', { identifier: 'LobosTI', senha: daily, dailyPin: daily, gateOnly: true, desktop: true })).status, 404);
+  assert.equal((await post(palace, '/login', { identifier: email, senha, dailyPin: daily, desktop: true })).status, 428);
+  assert.notEqual((await post(palace, '/login-funcionario', { identifier: email, senha, dailyPin: daily, desktop: true })).status, 200);
+  for (const identifier of [email, identifiers.cpf, identifiers.celular, 'MasterCurto']) {
+    const result = await post(provider, '/master/validate', { identifier, senha, dailyPin: daily, desktop: true }, providerHeaders);
+    assert.equal(result.status, 200, await result.clone().text());
+    assert.equal((await result.json()).id, String(id));
+  }
+  assert.equal((await post(provider, '/master/validate', { identifier: 'MasterCurto', senha: desktopPin, dailyPin: daily, desktop: true }, providerHeaders)).status, 401);
+  assert.equal((await post(provider, '/master/validate', { identifier: 'colaborador@example.test', senha, dailyPin: daily, desktop: true }, providerHeaders)).status, 404);
+  assert.equal(await client.db('source').collection('desktopmasterloginaudits').countDocuments({ subject:id, method:'lobosti_daily_pin' }), 4);
   await sourceUsers.updateOne({ _id: id }, { $set: { webAccountStatus: 'blocked' } });
   assert.equal((await post(palace, '/login', { identifier: email, senha, token: totp.code() })).status, 401);
 });

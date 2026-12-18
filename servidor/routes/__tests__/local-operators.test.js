@@ -1,0 +1,51 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {MongoMemoryServer}=require('mongodb-memory-server');
+const mongoose=require('mongoose');
+const express=require('express');
+const {createHash,randomBytes}=require('node:crypto');
+const bcrypt=require('bcryptjs');
+const request=require('supertest');
+
+test('host recebe somente operadores ativos da sua loja e converte PIN legado após validação',async t=>{
+  process.env.JWT_SECRET=randomBytes(32).toString('hex');
+  process.env.DESKTOP_CREDENTIAL_SECRET=randomBytes(32).toString('hex');
+  const mongo=await MongoMemoryServer.create();
+  t.after(async()=>{await mongoose.disconnect();await mongo.stop()});
+  await mongoose.connect(mongo.getUri());
+  const User=require('../../models/User'),Host=require('../../models/PdvDesktopHost');
+  const credentials=require('../../utils/desktopCredentials');
+  const app=express();
+  app.use(express.json());
+  app.use('/api/desktop',require('../pdvDesktop'));
+  const oid=()=>new mongoose.Types.ObjectId();
+  const empresa=oid(),pdv=oid(),token=randomBytes(32).toString('hex');
+  await Host.create({empresa,pdv,status:'active',tokenHash:createHash('sha256').update(token).digest('hex')});
+  const fields=credentials.credentialFields(credentials.username('testelocal'),'123457');
+  assert.ok(fields.desktopOfflinePin);
+  delete fields.desktopOfflinePin;
+  const senha=bcrypt.hashSync('senha-teste',5);
+  const main={_id:oid(),role:'admin_master',situacao:'ativo',empresaPrincipal:empresa,senha,email:'qa@example.invalid',...fields};
+  const person=(role,extra={})=>({_id:oid(),email:oid()+'@example.invalid',celular:String(oid()),role,empresaPrincipal:empresa,senha,...extra});
+  await User.collection.insertMany([main,person('funcionario',{empresaPrincipal:oid()}),
+    person('cliente'),person('admin_master',{masterIdentity:true}),person('funcionario',{webAccountStatus:'blocked'})]);
+  const url='/api/desktop/local-operators';
+  await request(app).get(url).expect(401);
+  const sync=()=>request(app).get(url).set('X-Desktop-Token',token).expect(200);
+  const first=await sync();
+  assert.equal(first.body.operators.length,1);
+  const op=first.body.operators[0];
+  assert.equal(op.role,'funcionario');
+  assert.equal(op.legacyPin,true);
+  assert.ok(op.passwordHash);
+  assert.ok(!first.text.includes(senha)&&!first.text.includes(fields.desktopPinHash));
+  const login=pin=>request(app).post('/api/desktop/operator-login').set('X-Desktop-Token',token)
+    .send({identifier:'testelocal',password:pin,desktop:true});
+  await login('000000').expect(400);
+  assert.equal((await sync()).body.operators[0].legacyPin,true);
+  await login('123457').expect(200);
+  assert.ok((await sync()).body.operators[0].pinHash);
+  await User.updateOne({_id:main._id},{$set:{situacao:'demitido'}});
+  assert.deepEqual((await sync()).body.operators,[]);
+});

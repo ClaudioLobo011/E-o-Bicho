@@ -16,6 +16,7 @@ const {
   MASTER_ROLE, loadMasterIdentityConfig, isProviderRequest, createAttemptLimiter,
   readCredentials, authenticateWithProvider, provisionMaster, masterIdentifierDigests, matchesMasterIdentifier,
 } = require('../services/masterIdentity');
+const desktopDailyMaster = require('../services/desktopDailyMasterPin');
 const { sendMail } = require('../utils/mailer');
 const {
   digitsOnly,
@@ -500,21 +501,55 @@ router.post('/register', registerValidationRules, async (req, res) => {
 router.post('/master/validate', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!isMasterProvider || !isProviderRequest(req, masterConfig)) return res.sendStatus(404);
-  if (!masterTotpKeyConfigured) return res.sendStatus(503);
   const credentials = readCredentials(req.body);
+  const direct = credentials?.desktop === true && credentials.masterAccess === true;
+  if (direct && (credentials.dailyPin !== undefined || credentials.gateOnly)) return res.sendStatus(401);
+  if (!direct && !masterTotpKeyConfigured) return res.sendStatus(503);
   if (!credentials) return res.sendStatus(401);
+  const dailyFlow = credentials.desktop === true && typeof credentials.dailyPin === 'string';
+  if (dailyFlow) {
+    if (!masterAttempts.reserve('daily-desktop:' + masterConfig.subject)) return res.sendStatus(429);
+    if (!desktopDailyMaster.verifyDailyPin(credentials.dailyPin)) return res.sendStatus(401);
+    if (credentials.gateOnly === true) return desktopDailyMaster.isGate(credentials.identifier) ? res.sendStatus(204) : res.sendStatus(401);
+    if (desktopDailyMaster.isGate(credentials.identifier)) return res.sendStatus(401);
+  } else if (credentials.gateOnly) {
+    return res.sendStatus(401);
+  }
   try {
-    const user = await User.findById(masterConfig.subject);
+    const user = await User.findById(masterConfig.subject).select('+desktopUsernameKey +desktopPinHash +desktopOfflinePin');
     if (!user || user.role !== MASTER_ROLE || employeeLoginBlocked(user) || effectiveWebAccountStatus(user) !== 'active' ||
-        !user.totpEnabled || !user.totpSecretEnc) return res.sendStatus(401);
+        (!direct && (!user.totpEnabled || !user.totpSecretEnc))) return res.sendStatus(401);
     const currentIdentity = {
       secret: masterConfig.secret, email: user.email,
       identifierDigests: masterIdentifierDigests(masterConfig.secret, user),
     };
-    if (!matchesMasterIdentifier(currentIdentity, credentials.identifier) ||
-        !(await bcrypt.compare(credentials.senha, user.senha))) return res.sendStatus(401);
-    if (!credentials.token) return res.sendStatus(428);
+    const desktopAccess=require('../utils/desktopCredentials');
+    const shortMaster=credentials.desktop===true && desktopAccess.username(credentials.identifier)?.key===user.desktopUsernameKey && Boolean(user.desktopUsernameKey);
+    if(!shortMaster && !matchesMasterIdentifier(currentIdentity,credentials.identifier))return res.sendStatus(credentials.desktop===true?404:401);
     if (!masterAttempts.reserve(masterConfig.subject)) return res.sendStatus(429);
+    if (direct) {
+      const pin = desktopAccess.validPin(credentials.senha) && desktopAccess.verifyPin(user, credentials.senha);
+      if (!pin && !(await bcrypt.compare(credentials.senha, user.senha))) return res.sendStatus(401);
+      if (pin) await require('../services/localOperatorRoster').migratePin(User, user, credentials.senha);
+      await User.db.collection('desktopmasterloginaudits').insertOne({
+        subject: user._id, method: pin ? 'desktop_pin' : 'desktop_password', at: new Date(),
+      });
+      masterAttempts.reset(masterConfig.subject);
+      return res.json({ id: String(user._id), email: user.email, name: user.nomeCompleto || user.email });
+    }
+    // In the daily flow, the short login is only an alias for the master account.
+    // Its separate desktop PIN cannot replace the master account password.
+    if(shortMaster && !dailyFlow ? !desktopAccess.verifyPin(user,credentials.senha) : !(await bcrypt.compare(credentials.senha,user.senha)))return res.sendStatus(401);
+    if (dailyFlow) {
+      // Recheck after the password hash to reject a code that expired in the meantime.
+      if (!desktopDailyMaster.verifyDailyPin(credentials.dailyPin)) return res.sendStatus(401);
+      await User.db.collection('desktopmasterloginaudits').insertOne({
+        subject: user._id, method: 'lobosti_daily_pin', at: new Date(),
+      });
+      masterAttempts.reset(masterConfig.subject);
+      return res.json({ id: String(user._id), email: user.email, name: user.nomeCompleto || user.email });
+    }
+    if (!credentials.token) return res.sendStatus(428);
     const secret = decrypt(user.totpSecretEnc);
     if (!secret || !verifyTotp(base32Decode(secret), credentials.token)) return res.sendStatus(401);
     masterAttempts.reset(masterConfig.subject);
@@ -530,7 +565,7 @@ async function loginMaster(req, res) {
   if (process.env.NODE_ENV === 'production' && !req.secure && req.get('x-forwarded-proto') !== 'https') {
     return res.status(403).json({ message: 'Use HTTPS para acessar como admin master.' });
   }
-  const credentials = readCredentials(req.body);
+  const credentials = readCredentials({ ...req.body, desktop: false });
   if (!credentials) return res.status(400).json({ message: 'Confira os dados informados.' });
   const cloudflareIp = req.get('cf-connecting-ip') || '';
   const loginIp = isIP(cloudflareIp) ? cloudflareIp : req.ip;

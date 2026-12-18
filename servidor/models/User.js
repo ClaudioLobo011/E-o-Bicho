@@ -39,6 +39,7 @@ const userSchema = new Schema({
   codigoCliente: { type: Number, unique: true, sparse: true, min: 1 },
   desktopUsername: { type: String, select: false },
   desktopUsernameKey: { type: String, select: false, unique: true, sparse: true },
+  desktopOfflinePin: { type: String, select: false },
   desktopPinHash: { type: String, select: false },
   codigoAntigo: { type: String, trim: true },
   apelido: { type: String, trim: true },
