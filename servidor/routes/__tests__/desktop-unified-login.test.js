@@ -114,7 +114,43 @@ test('Compras, Retaguarda e RH preservam o login de funcionário sem herdar o ma
       assert.equal(require('jsonwebtoken').decode(result.token).exp,undefined,'a sessão do aplicativo não expira pelo relógio');
       const session = { ...binding, Authorization: 'Bearer ' + result.token, 'X-EoBicho-Desktop-App': app, 'X-Admin-Master-Active': '1' };
       const access = await fetch(origin + root + '/access', { headers: session }).then(r => r.json());
-      assert.deepEqual(access, { ok: true, canChangeBinding: false });
+      assert.deepEqual(access, { ok: true, canChangeBinding: false, ...(app === 'compras' ? { labelTemplates: true } : {}) });
+      if (input.username === 'staff@desktop.test') {
+        const url = origin + root + '/label-templates';
+        const call = (method, body, path = '', extra = {}) => fetch(url + path, {
+          method, headers: { ...session, 'Content-Type': 'application/json', ...extra }, body: JSON.stringify(body),
+        });
+        if (app !== 'compras') {
+          assert.equal((await call('GET')).status, 403);
+        } else {
+          const model = {
+            name: 'Três colunas', width: 31, height: 17, columns: 3, rows: 1, gapX: 2, gapY: 0, marginX: 1.5, marginY: 0,
+            fields: [{ kind: 'venda', x: 1, y: 1, w: 29, h: 5, align: 'center', bold: true, size: 10, text: '' }],
+          };
+          assert.equal((await call('GET', undefined, '', { 'X-EoBicho-Company': 'other' })).status, 403);
+          assert.equal((await call('POST', { ...model, columns: 12 })).status, 400);
+          assert.equal((await call('POST', { ...model, fields: [{ ...model.fields[0], x: 20 }] })).status, 400);
+          const created = await call('POST', model);
+          assert.equal(created.status, 201);
+          const { item } = await created.json();
+          assert.deepEqual(item, { ...model, code: '1', version: 1 });
+          assert.equal((await call('POST', { ...model, name: model.name.toUpperCase() })).status, 409);
+          assert.deepEqual(await call('GET').then(r => r.json()), { items: [item] });
+          const updated = await call('PUT', { ...item, gapX: 1 }, '/1').then(r => r.json());
+          assert.deepEqual(updated.item, { ...item, gapX: 1, version: 2 });
+          assert.equal((await call('PUT', item, '/1')).status, 409);
+          assert.equal((await call('DELETE', item, '/1')).status, 409);
+          const Setting = require('../../models/Setting');
+          const key = 'admin_screen_security:' + storeId;
+          const screen = '/pages/admin/admin-compras-tipos-etiqueta.html';
+          await Setting.create({ key, value: { rules: { [screen]: { block: true } } } });
+          assert.equal((await call('DELETE', updated.item, '/1')).status, 403);
+          assert.equal((await call('GET')).status, 200);
+          await Setting.deleteOne({ key });
+          assert.equal((await call('DELETE', updated.item, '/1')).status, 200);
+          assert.deepEqual(await call('GET').then(r => r.json()), { items: [] });
+        }
+      }
       for (const route of ['/api/auth/check', '/api/stores/probe']) {
         const state = await fetch(origin + route, { headers: session }).then(r => r.json());
         const user = state.user || state;
@@ -141,7 +177,9 @@ test('Compras, Retaguarda e RH preservam o login de funcionário sem herdar o ma
     assert.equal(master.user.role, 'admin_master');
     assert.equal(require('jsonwebtoken').decode(master.token).exp,undefined);
     const headers = { ...binding, Authorization: 'Bearer ' + master.token, 'X-EoBicho-Desktop-App': app };
-    assert.deepEqual(await fetch(origin + root + '/access', { headers }).then(r => r.json()), { ok: true, canChangeBinding: true });
+    assert.deepEqual(await fetch(origin + root + '/access', { headers }).then(r => r.json()), {
+      ok: true, canChangeBinding: true, ...(app === 'compras' ? { labelTemplates: true } : {}),
+    });
     assert.equal((await fetch(origin + '/api/stores/master-only', { headers })).status, 200);
   }
   for(const name of ['financeiro','fiscal']) {

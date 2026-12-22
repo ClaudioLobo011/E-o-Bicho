@@ -1,16 +1,16 @@
-version: 1.0.20
+version: 1.0.21
 desktopMigrationProtocol: 1
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.20/LobosTI-1.0.20-Instalador.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.21/LobosTI-1.0.21-Instalador.exe
     sha512: >-
-      isZT/RiQoiHtagnAm7T3AnbU9hqExekOxoarp3+oqs6CyVqeY1OziF+dgFvEu81N8eCQGQsZi5XuOlmNMfMlWw==
-    size: 1065718273
+      npH+gXzeL8ivDAg21LZipllaxi3iuupfVBr83Zz5QEooabUjdzAAMMKA0M5mH0ijrXwGiIYGscyAeKwPwgR8uQ==
+    size: 1065958425
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.20/LobosTI-1.0.20-Instalador.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/installer-1.0.21/LobosTI-1.0.21-Instalador.exe
 sha512: >-
-  isZT/RiQoiHtagnAm7T3AnbU9hqExekOxoarp3+oqs6CyVqeY1OziF+dgFvEu81N8eCQGQsZi5XuOlmNMfMlWw==
-releaseDate: '2026-12-18T22:06:47.505Z'
+  npH+gXzeL8ivDAg21LZipllaxi3iuupfVBr83Zz5QEooabUjdzAAMMKA0M5mH0ijrXwGiIYGscyAeKwPwgR8uQ==
+releaseDate: '2026-12-22T13:42:08.857Z'
 releaseNotes: >-
   Migração para módulos independentes com verificação do banco e do pareamento
   do PDV.

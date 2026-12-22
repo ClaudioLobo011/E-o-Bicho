@@ -234,10 +234,7 @@ router.get('/', requireAuth, authorizeRoles('admin', 'admin_master', 'funcionari
       }
     }
 
-    if (req.query.effective === '1' && groupId && await UserGroup.exists({ _id: groupId, ativo: { $ne: false } })) {
-      const released = await readGroupReleases(storeId, groupId);
-      for (const screen of released) delete rules[screen];
-    }
+    if (req.query.effective === '1') await applyGroupReleases(rules, storeId, groupId);
     return res.json({ storeId, rules, updatedAt, updatedBy });
   } catch (error) {
     console.error('Erro ao buscar regras de seguranca de telas:', error);
@@ -285,4 +282,17 @@ router.put('/', requireAuth, authorizeRoles('admin', 'admin_master'), async (req
   }
 });
 
+async function applyGroupReleases(rules, storeId, groupId) {
+  if (groupId && await UserGroup.exists({ _id: groupId, ativo: { $ne: false } })) {
+    for (const screen of await readGroupReleases(storeId, groupId)) delete rules[screen];
+  }
+}
+
+router.effectiveDesktopRules = async req => {
+  const { defaultStoreId, groupId } = await resolveUserStoreAccess(req, req.user.id);
+  if (!defaultStoreId) return {};
+  const rules = readRules(await Setting.findOne({ key: getSettingKey(defaultStoreId) }).lean());
+  await applyGroupReleases(rules, defaultStoreId, groupId);
+  return rules;
+};
 module.exports = router;

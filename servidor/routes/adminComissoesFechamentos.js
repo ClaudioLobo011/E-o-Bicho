@@ -370,12 +370,13 @@ const getCommissionPermissions = (req, config = null) => {
     if (role === 'admin_master') return true;
     return normalizeCommissionRoles(config?.[field]).includes(role);
   };
+  const desktop = req.get('X-EoBicho-Desktop-App');
   return {
     role,
-    canClose: permission('closeRoles'),
-    canPay: permission('payRoles'),
-    canCancel: permission('cancelRoles'),
-    canConfigure: permission('configureRoles'),
+    canClose: desktop !== 'financeiro' && permission('closeRoles'),
+    canPay: desktop !== 'rh' && permission('payRoles'),
+    canCancel: desktop !== 'rh' && permission('cancelRoles'),
+    canConfigure: desktop !== 'rh' && permission('configureRoles'),
   };
 };
 

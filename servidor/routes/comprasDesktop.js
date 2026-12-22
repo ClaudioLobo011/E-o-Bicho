@@ -18,7 +18,8 @@ const desktopApps = new Set(['compras', 'retaguarda', ...futureApps]);
 const unifiedLoginApps = new Set(['compras', 'retaguarda', 'rh', 'financeiro', 'fiscal']);
 const desktopRoles = new Set(['admin', 'admin_master']);
 const staffRoles = new Set([...desktopRoles, 'funcionario', 'franqueado', 'franqueador']);
-const retaguardaSupportPath = /^\/api\/(?:jobs\/import-products|admin\/produtos\/imagens|func\/(?:clientes\/(?:importar-lote|lookup-codigo-antigo)|pets\/importar-lote))(?:\/|$)/i;
+const productSupportPath = /^\/api\/(?:jobs\/import-products|admin\/produtos\/imagens)(?:\/|$)/i;
+const customerSupportPath = /^\/api\/func\/(?:clientes\/(?:importar-lote|lookup-codigo-antigo)|pets\/importar-lote)(?:\/|$)/i;
 let verifiedDatabase = null;
 
 async function checkDatabaseAccess() {
@@ -40,8 +41,8 @@ async function checkDatabaseAccess() {
 }
 
 const sessionPaths = {
-  compras: /^\/api\/(?:admin\/(?:screen-security|products\/bulk)|stores|accounting-accounts|suppliers|transfers|deposits|inventory-adjustments|inventory-movement-logs|products|categories|receiving|purchase\/nfe\/drafts|bank-accounts|fiscal\/(?:cfop|rules|default-rules))(?:\/|$)/,
-  retaguarda: /^\/api\/(?:stores|pdvs|products|categories|promocoes|banners|vehicles|delivery-zones|admin\/(?:screen-security|products\/bulk|produtos\/imagens|servicos|downloads)|func\/(?:clientes|pets)|orders\/web|integrations\/(?:external|whatsapp)|jobs\/import-products|retaguarda-desktop\/(?:orders|campaigns|support)|desktop\/pdvs|fiscal\/default-rules|bank-accounts|accounting-accounts|deposits|suppliers|printers)(?:\/|$)/,
+  compras: /^\/api\/(?:compras-desktop\/label-templates|admin\/(?:screen-security|products\/bulk|produtos\/imagens)|jobs\/import-products|promocoes|stores|accounting-accounts|suppliers|transfers|deposits|inventory-adjustments|inventory-movement-logs|products|categories|receiving|purchase\/nfe\/drafts|bank-accounts|fiscal\/(?:cfop|rules|default-rules))(?:\/|$)/,
+  retaguarda: /^\/api\/(?:stores|pdvs|products|categories|promocoes|banners|vehicles|delivery-zones|admin\/(?:screen-security|products\/bulk|produtos\/imagens|servicos|downloads)|func\/(?:clientes|pets)|orders\/web|integrations\/(?:external|whatsapp)|jobs\/import-products|retaguarda-desktop\/(?:orders|campaigns|support)|reports\/(?:billing|pdv-sales|products-sold)|desktop\/pdvs|fiscal\/default-rules|bank-accounts|accounting-accounts|deposits|suppliers|printers)(?:\/|$)/,
   rh: /^\/api\/(?:stores|admin\/(?:screen-security|funcionarios|grupos-usuarios|comissoes-profissionais|comissoes\/fechamentos)|addresses|func\/comissoes)(?:\/|$)/,
 };
 
@@ -116,9 +117,11 @@ async function requireFiscalDraftAccess(req, res, next) {
 
 async function desktopSession(req, res, next) {
   const client = req.get('X-EoBicho-Desktop-App');
-  const supportOperation = (client === 'retaguarda' || req.get('X-EoBicho-Retaguarda-Client') === '1')
-    && retaguardaSupportPath.test(req.path);
-  if (supportOperation && client !== 'retaguarda') {
+  const legacyDesktop = req.get('X-EoBicho-Retaguarda-Client') === '1' || req.get('X-EoBicho-Compras-Client') === '1';
+  const productSupport = productSupportPath.test(req.path);
+  const customerSupport = customerSupportPath.test(req.path);
+  const supportOperation = Boolean(client || legacyDesktop) && (productSupport || customerSupport);
+  if (supportOperation && !(productSupport ? ['compras', 'retaguarda'].includes(client) : client === 'retaguarda')) {
     return res.status(403).json({ message: 'Operação exclusiva do suporte LobosTI.' });
   }
   if (!client) return next();
@@ -129,6 +132,9 @@ async function desktopSession(req, res, next) {
   const restrictedPaths = client === 'financeiro' ? financeiroPaths : client === 'fiscal' ? fiscalPaths : null;
   const allowed = restrictedPaths ? restrictedPaths[read ? 'GET' : req.method]?.some(route => route.test(pathname))
     : sessionPaths[client]?.test(pathname);
+  if (client === 'retaguarda' && pathname.startsWith('/api/reports/') && !read) {
+    return res.status(403).json({ message: 'Relatórios disponíveis somente para consulta.' });
+  }
   const access = pathname === '/api/' + client + '-desktop/access';
   const bindingChange = req.method === 'POST' && (pathname === '/api/' + client + '-desktop/binding-change'
     || new RegExp('^/api/' + (desktopApps.has(client) ? client : 'invalid') + '-desktop/binding-change/[a-f0-9]{24}/applied$','i').test(pathname));
@@ -230,7 +236,15 @@ router.get('/identity', (req, res) => {
 
 router.get('/access', requireCompany, (req, res) => res.json({
   ok: true, canChangeBinding: desktopRoles.has(req.user.originalRole),
+  ...(req.baseUrl === '/api/compras-desktop' && req.get('X-EoBicho-Desktop-App') === 'compras' ? { labelTemplates: true } : {}),
 }));
+
+router.use('/label-templates', (req, res, next) => {
+  if (req.baseUrl !== '/api/compras-desktop/label-templates' || req.get('X-EoBicho-Desktop-App') !== 'compras') {
+    return res.status(403).json({ message: 'Abra o aplicativo Compras.' });
+  }
+  return next();
+}, requireCompany, require('./comprasLabelTemplates'));
 
 router.post('/login', async (req, res, next) => {
   const identity = currentIdentity();

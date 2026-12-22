@@ -1,12 +1,12 @@
-version: 1.0.27
+version: 1.0.28
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/compras-1.0.27/Compras-1.0.27-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/compras-1.0.28/Compras-1.0.28-Atualizacao.exe
     sha512: >-
-      au2sZydbEPkr/8FIrfujbfW/NzY9V6rYSXxKkxrbuBWxE0S1QgukkTeH0mYqiIJM9hoQjBsf0AcONvvCIAaw0w==
-    size: 120779700
+      4qzK+fIGeimV6Eo8Wyr/dfVznUAgVSQ7CjNk8+fuPSTWzVdI1ErLLhns5tglBBYSAh91jzAarF2H004qNJadxA==
+    size: 120914523
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/compras-1.0.27/Compras-1.0.27-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/compras-1.0.28/Compras-1.0.28-Atualizacao.exe
 sha512: >-
-  au2sZydbEPkr/8FIrfujbfW/NzY9V6rYSXxKkxrbuBWxE0S1QgukkTeH0mYqiIJM9hoQjBsf0AcONvvCIAaw0w==
-releaseDate: '2026-12-18T22:01:27.771Z'
+  4qzK+fIGeimV6Eo8Wyr/dfVznUAgVSQ7CjNk8+fuPSTWzVdI1ErLLhns5tglBBYSAh91jzAarF2H004qNJadxA==
+releaseDate: '2026-12-22T13:32:19.398Z'

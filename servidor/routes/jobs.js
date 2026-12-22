@@ -134,7 +134,7 @@ router.post(
       return res.status(400).json({ message: `Falha ao processar o arquivo: ${error.message}` });
     }
 
-    if (req.get('X-EoBicho-Retaguarda-Client') === '1') {
+    if (req.get('X-EoBicho-Retaguarda-Client') === '1' || req.get('X-EoBicho-Desktop-App') === 'compras' || req.get('X-EoBicho-Compras-Client') === '1') {
       return startDesktopJob(req, res, productsFromExcel, deposit);
     }
     res
