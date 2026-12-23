@@ -1080,9 +1080,9 @@ function agendaCustomerClearContext(options = {}) {
   agendaCustomerSetValue(els.customerUf, '');
   agendaCustomerSetValue(els.customerObservacao, '');
   agendaCustomerSetValue(els.customerComplemento, '');
-  agendaCustomerSetValue(els.customerPhone1Ddd, '21');
+  agendaCustomerSetValue(els.customerPhone1Ddd, '');
   agendaCustomerSetValue(els.customerPhone1, '');
-  agendaCustomerSetValue(els.customerPhone2Ddd, '21');
+  agendaCustomerSetValue(els.customerPhone2Ddd, '');
   agendaCustomerSetValue(els.customerPhone2, '');
   agendaCustomerCepLastDigits = '';
   agendaCustomerCepLastResult = null;
@@ -1264,21 +1264,6 @@ function agendaCustomerNormalizePhone(value) {
   return digits;
 }
 
-function agendaCustomerBuildPhoneVariants(value) {
-  const normalized = agendaCustomerNormalizePhone(value);
-  const variants = new Set();
-  if (!normalized) return variants;
-  variants.add(normalized);
-  if (normalized.length >= 11) variants.add(normalized.slice(-11));
-  if (normalized.length >= 10) variants.add(normalized.slice(-10));
-  if (normalized.length >= 9) variants.add(normalized.slice(-9));
-  if (normalized.length >= 8) variants.add(normalized.slice(-8));
-  if (normalized.length === 11 && normalized[2] === '9') {
-    variants.add(`${normalized.slice(0, 2)}${normalized.slice(3)}`);
-    variants.add(normalized.slice(3));
-  }
-  return variants;
-}
 
 function agendaCustomerPhoneCandidates(customer) {
   if (!customer || typeof customer !== 'object') return [];
@@ -1326,61 +1311,16 @@ function agendaCustomerPhoneCandidates(customer) {
 }
 
 function agendaCustomerListHasPhoneMatch(list, targetDigits) {
-  const targetVariants = agendaCustomerBuildPhoneVariants(targetDigits);
-  if (!Array.isArray(list) || !list.length || !targetVariants.size) return null;
-  return list.find((entry) => {
-    const phones = agendaCustomerPhoneCandidates(entry);
-    return phones.some((candidate) => {
-      const candidateVariants = agendaCustomerBuildPhoneVariants(candidate);
-      for (const cv of candidateVariants) {
-        if (targetVariants.has(cv)) return true;
-        for (const tv of targetVariants) {
-          if (cv.endsWith(tv) || tv.endsWith(cv)) return true;
-        }
-      }
-      return false;
-    });
-  }) || null;
-}
-
-function agendaCustomerFormatLocalPhoneDigits(value) {
-  const digits = agendaCustomerDigits(value);
-  if (digits.length === 8) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
-  if (digits.length === 9) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
-  return digits;
-}
-
-function agendaCustomerBuildPhoneSearchQueries(targetDigits) {
-  const targetNormalized = agendaCustomerNormalizePhone(targetDigits);
-  const local9 = targetNormalized.slice(-9);
-  const local8 = targetNormalized.slice(-8);
-  const dddValue = targetNormalized.length >= 10 ? targetNormalized.slice(0, 2) : '';
-  const localValue = dddValue ? targetNormalized.slice(2) : targetNormalized;
-  const localFormatted = agendaCustomerFormatLocalPhoneDigits(localValue);
-  const formattedQueries = (() => {
-    const variants = new Set();
-    if (localValue) {
-      variants.add(localValue);
-      variants.add(localFormatted);
-    }
-    if (dddValue && localValue) {
-      variants.add(`${dddValue}${localValue}`);
-      variants.add(`${dddValue} ${localValue}`);
-      variants.add(`${dddValue}-${localValue}`);
-      variants.add(`(${dddValue})${localValue}`);
-      variants.add(`(${dddValue}) ${localValue}`);
-      variants.add(`(${dddValue}) ${localFormatted}`);
-      variants.add(`${dddValue} ${localFormatted}`);
-    }
-    return Array.from(variants).filter(Boolean);
-  })();
-  return Array.from(
-    new Set(
-      [targetDigits, targetNormalized, local9, local8, ...formattedQueries].filter(
-        (value) => value && String(value).trim().length >= 8
-      )
-    )
-  );
+  if (!Array.isArray(list)) return null;
+  const target = targetDigits;
+  const local = digits => digits.length >= 10 ? digits.slice(2) : digits;
+  const key = digits => local(digits).replace(/^9(?=\d{8}$)/, '');
+  const matches = list.filter(entry => agendaCustomerPhoneCandidates(entry).some(value => {
+    const phone = String(value || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+    if (target.length >= 10 && (phone.length < 10 || target.slice(0,2) !== phone.slice(0,2))) return false;
+    return key(target) === key(phone);
+  }));
+  return matches.length === 1 ? matches[0] : null;
 }
 
 async function agendaCustomerLookupByCode(rawValue) {
@@ -1451,61 +1391,17 @@ async function agendaCustomerLookupByPhone() {
   const primaryPhone = agendaCustomerJoinPhone(els.customerPhone1Ddd?.value, els.customerPhone1?.value);
   const secondaryPhone = agendaCustomerJoinPhone(els.customerPhone2Ddd?.value, els.customerPhone2?.value);
   const phoneDigits = agendaCustomerNormalizePhone(primaryPhone || secondaryPhone);
-  if (phoneDigits.length !== 10 && phoneDigits.length !== 11) {
+  if (![8,9,10,11].includes(phoneDigits.length)) {
     customerModalState.lastPhoneLookup = '';
     return false;
   }
   if (customerModalState.lastPhoneLookup === phoneDigits) return false;
   customerModalState.lastPhoneLookup = phoneDigits;
   try {
-    const queries = agendaCustomerBuildPhoneSearchQueries(phoneDigits);
-    let matched = null;
-
-    for (const query of queries) {
-      const response = await api(`/func/clientes/buscar?q=${encodeURIComponent(query)}&limit=12`);
-      if (!response.ok) continue;
-      const list = await response.json().catch(() => []);
-      matched = agendaCustomerListHasPhoneMatch(list, phoneDigits) || (Array.isArray(list) && list.length === 1 ? list[0] : null);
-      if (matched?._id) break;
-    }
-
-    if (!matched?._id) {
-      for (const query of queries) {
-        for (const page of [1, 2, 3]) {
-          const response = await api(`/func/clientes?page=${page}&limit=50&search=${encodeURIComponent(query)}`);
-          if (!response.ok) continue;
-          const payload = await response.json().catch(() => ({}));
-          const items = Array.isArray(payload?.items) ? payload.items : [];
-          matched = agendaCustomerListHasPhoneMatch(items, phoneDigits);
-          if (matched?._id) break;
-          if (!items.length) break;
-        }
-        if (matched?._id) break;
-      }
-    }
-
-    if (!matched?._id) {
-      for (const query of queries) {
-        const response = await api(`/func/clientes/buscar?q=${encodeURIComponent(query)}&limit=6`);
-        if (!response.ok) continue;
-        const list = await response.json().catch(() => []);
-        if (!Array.isArray(list) || !list.length) continue;
-        for (const item of list) {
-          const id = agendaCustomerNormalizeId(item?._id);
-          if (!id) continue;
-          const detailResponse = await api(`/func/clientes/${id}`);
-          if (!detailResponse.ok) continue;
-          const detail = await detailResponse.json().catch(() => null);
-          if (!detail) continue;
-          if (agendaCustomerListHasPhoneMatch([detail], phoneDigits)) {
-            matched = detail;
-            break;
-          }
-        }
-        if (matched?._id) break;
-      }
-    }
-
+    const response = await api(`/func/clientes/buscar?q=${encodeURIComponent(phoneDigits)}&limit=50`);
+    const list = response.ok ? await response.json() : [];
+    if (customerModalState.lastPhoneLookup !== phoneDigits) return false;
+    const matched = agendaCustomerListHasPhoneMatch(list, phoneDigits);
     if (!matched?._id) {
       customerModalState.lastPhoneLookup = '';
       return false;

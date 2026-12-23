@@ -12191,7 +12191,7 @@
       const customerCode = sanitizeCustomerCode(elements.deliveryCustomerSearch?.value || '');
       if (documentDigits.length === 11 || documentDigits.length === 14) {
         lookupAndApplyDeliveryCustomer('document', { force: true });
-      } else if (phoneDigits.length === 10 || phoneDigits.length === 11) {
+      } else if ([8,9,10,11].includes(phoneDigits.length)) {
         lookupAndApplyDeliveryCustomer('phone', { force: true });
       } else if (customerCode) {
         lookupAndApplyDeliveryCustomer('code', { force: true });
@@ -12535,9 +12535,9 @@
   };
 
   const applyDeliveryDefaultDdd = () => {
-    setDeliveryMaskedFieldValue('deliveryDddMain', elements.deliveryPhoneDdd, '21', { unmasked: true });
-    setDeliveryMaskedFieldValue('deliveryDddOne', elements.deliveryPhone1Ddd, '21', { unmasked: true });
-    setDeliveryMaskedFieldValue('deliveryDddTwo', elements.deliveryPhone2Ddd, '21', { unmasked: true });
+    setDeliveryMaskedFieldValue('deliveryDddMain', elements.deliveryPhoneDdd, '', { unmasked: true });
+    setDeliveryMaskedFieldValue('deliveryDddOne', elements.deliveryPhone1Ddd, '', { unmasked: true });
+    setDeliveryMaskedFieldValue('deliveryDddTwo', elements.deliveryPhone2Ddd, '', { unmasked: true });
   };
 
   const syncDeliveryAddressFormWithSelection = () => {
@@ -12548,19 +12548,19 @@
     const primaryPhone = splitPhoneWithDdd(phones[0] || '');
     const secondaryPhone = splitPhoneWithDdd(phones[1] || '');
 
-    setDeliveryMaskedFieldValue('deliveryDddMain', elements.deliveryPhoneDdd, primaryPhone.ddd || '21', {
+    setDeliveryMaskedFieldValue('deliveryDddMain', elements.deliveryPhoneDdd, primaryPhone.ddd || '', {
       unmasked: true,
     });
     setDeliveryMaskedFieldValue('deliveryPhoneMain', elements.deliveryPhoneNumber, primaryPhone.number || '', {
       unmasked: true,
     });
-    setDeliveryMaskedFieldValue('deliveryDddOne', elements.deliveryPhone1Ddd, primaryPhone.ddd || '21', {
+    setDeliveryMaskedFieldValue('deliveryDddOne', elements.deliveryPhone1Ddd, primaryPhone.ddd || '', {
       unmasked: true,
     });
     setDeliveryMaskedFieldValue('deliveryPhoneOne', elements.deliveryPhone1Number, primaryPhone.number || '', {
       unmasked: true,
     });
-    setDeliveryMaskedFieldValue('deliveryDddTwo', elements.deliveryPhone2Ddd, secondaryPhone.ddd || '21', {
+    setDeliveryMaskedFieldValue('deliveryDddTwo', elements.deliveryPhone2Ddd, secondaryPhone.ddd || '', {
       unmasked: true,
     });
     setDeliveryMaskedFieldValue('deliveryPhoneTwo', elements.deliveryPhone2Number, secondaryPhone.number || '', {
@@ -21718,115 +21718,25 @@ const debitUsedCustomerCredit = async () => {};
       return digits;
     };
 
-    const buildPhoneVariants = (value) => {
-      const normalized = normalizePhoneForCompare(value);
-      const variants = new Set();
-      if (!normalized) return variants;
-      variants.add(normalized);
-      if (normalized.length >= 11) variants.add(normalized.slice(-11));
-      if (normalized.length >= 10) variants.add(normalized.slice(-10));
-      if (normalized.length >= 9) variants.add(normalized.slice(-9));
-      if (normalized.length >= 8) variants.add(normalized.slice(-8));
-      if (normalized.length === 11 && normalized[2] === '9') {
-        variants.add(`${normalized.slice(0, 2)}${normalized.slice(3)}`);
-        variants.add(normalized.slice(3));
-      }
-      return variants;
-    };
-
     const targetNormalized = normalizePhoneForCompare(target);
-    const targetVariants = buildPhoneVariants(targetNormalized);
-    const localNumber = targetNormalized.slice(-9);
-    const localNumber8 = targetNormalized.slice(-8);
-
-    const formatLocalPhone = (value) => {
-      const digits = normalizePhoneDigits(value);
-      if (digits.length === 8) {
-        return `${digits.slice(0, 4)}-${digits.slice(4)}`;
-      }
-      if (digits.length === 9) {
-        return `${digits.slice(0, 5)}-${digits.slice(5)}`;
-      }
-      return digits;
-    };
-
-    const formattedQueries = (() => {
-      const variants = new Set();
-      const ddd = targetNormalized.length >= 10 ? targetNormalized.slice(0, 2) : '';
-      const local = ddd ? targetNormalized.slice(2) : targetNormalized;
-      const localFormatted = formatLocalPhone(local);
-      if (local) {
-        variants.add(local);
-        variants.add(localFormatted);
-      }
-      if (ddd && local) {
-        variants.add(`${ddd}${local}`);
-        variants.add(`${ddd} ${local}`);
-        variants.add(`${ddd}-${local}`);
-        variants.add(`(${ddd})${local}`);
-        variants.add(`(${ddd}) ${local}`);
-        variants.add(`(${ddd}) ${localFormatted}`);
-        variants.add(`${ddd} ${localFormatted}`);
-      }
-      return Array.from(variants).filter(Boolean);
-    })();
-
-    const queries = Array.from(
-      new Set(
-        [target, targetNormalized, localNumber, localNumber8, ...formattedQueries].filter(
-          (value) => value && String(value).trim().length >= 8
-        )
-      )
-    );
-
     const token = getToken();
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     const findPhoneMatchInList = (list) => {
-      if (!Array.isArray(list) || !list.length) return null;
-      return (
-        list.find((entry) => {
-          const phones = getCustomerPhoneCandidates(entry);
-          return phones.some((candidate) => {
-            const candidateVariants = buildPhoneVariants(candidate);
-            for (const variant of candidateVariants) {
-              if (targetVariants.has(variant)) return true;
-              for (const targetVariant of targetVariants) {
-                if (!targetVariant || !variant) continue;
-                if (variant.endsWith(targetVariant) || targetVariant.endsWith(variant)) return true;
-              }
-            }
-            return false;
-          });
-        }) || null
-      );
+      if (!Array.isArray(list)) return null;
+      const target = targetNormalized;
+      const local = digits => digits.length >= 10 ? digits.slice(2) : digits;
+      const key = digits => local(digits).replace(/^9(?=\d{8}$)/, '');
+      const matches = list.filter(entry => getCustomerPhoneCandidates(entry).some(value => {
+        const phone = String(value || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+        if (target.length >= 10 && (phone.length < 10 || target.slice(0,2) !== phone.slice(0,2))) return false;
+        return key(target) === key(phone);
+      }));
+      return matches.length === 1 ? matches[0] : null;
     };
     try {
-      for (const query of queries) {
-        const response = await fetch(
-          `${API_BASE}/func/clientes/buscar?q=${encodeURIComponent(query)}&limit=12`,
-          { headers }
-        );
-        if (!response.ok) continue;
-        const payload = await response.json().catch(() => []);
-        const matched = findPhoneMatchInList(payload);
-        if (matched) return { ...matched };
-      }
-
-      // Fallback: usa listagem com `search` e valida localmente todos os campos de telefone.
-      for (const query of queries) {
-        const params = new URLSearchParams({
-          page: '1',
-          limit: '100',
-          search: String(query),
-        });
-        const response = await fetch(`${API_BASE}/func/clientes?${params.toString()}`, { headers });
-        if (!response.ok) continue;
-        const payload = await response.json().catch(() => null);
-        const items = Array.isArray(payload?.items) ? payload.items : [];
-        const matched = findPhoneMatchInList(items);
-        if (matched) return { ...matched };
-      }
-      return null;
+      const response = await fetch(`${API_BASE}/func/clientes/buscar?q=${encodeURIComponent(targetNormalized)}&limit=50`, { headers });
+      if (!response.ok) return null;
+      return findPhoneMatchInList(await response.json());
     } catch (error) {
       console.error('Erro ao localizar cliente por telefone para o delivery:', error);
       return null;
@@ -22348,7 +22258,7 @@ const debitUsedCustomerCredit = async () => {};
       const ddd = normalizePhoneDigits(elements.deliveryPhoneDdd?.value || '');
       const number = normalizePhoneDigits(elements.deliveryPhoneNumber?.value || '');
       const digits = `${ddd}${number}`;
-      if (digits.length !== 10 && digits.length !== 11) return;
+      if (![8,9,10,11].includes(digits.length)) return;
       if (!force && deliveryCustomerLastPhoneLookup === digits) return;
       deliveryCustomerLastPhoneLookup = digits;
       customer = await fetchDeliveryCustomerByPhone(digits);

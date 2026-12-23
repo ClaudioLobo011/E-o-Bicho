@@ -154,7 +154,7 @@ function ensureMounted() {
           <div class="lg:col-span-3">
             <label for="vet-ficha-cad-top-ddd" class="block text-[11px] font-semibold text-gray-700">Telefone:</label>
             <div class="mt-1 flex gap-2">
-              <input id="vet-ficha-cad-top-ddd" type="text" maxlength="2" value="21" class="w-12 rounded-md border border-gray-300 bg-white px-2 py-2 text-[12px] text-gray-700">
+              <input id="vet-ficha-cad-top-ddd" type="text" maxlength="2" placeholder="DDD" class="w-12 rounded-md border border-gray-300 bg-white px-2 py-2 text-[12px] text-gray-700">
               <input id="vet-ficha-cad-top-num" type="text" class="flex-1 rounded-md border border-gray-300 bg-white px-3 py-2 text-[12px] text-gray-700" placeholder="-">
             </div>
           </div>
@@ -239,14 +239,14 @@ function ensureMounted() {
             <div class="md:col-span-3">
               <label for="vet-ficha-cad-fone1-ddd" class="block text-[11px] font-semibold text-gray-800">Telefone 1:</label>
               <div class="mt-1 flex gap-2">
-                <input id="vet-ficha-cad-fone1-ddd" type="text" maxlength="2" value="21" class="w-12 rounded-md border border-gray-300 bg-white px-2 py-2 text-[12px]">
+                <input id="vet-ficha-cad-fone1-ddd" type="text" maxlength="2" placeholder="DDD" class="w-12 rounded-md border border-gray-300 bg-white px-2 py-2 text-[12px]">
                 <input id="vet-ficha-cad-fone1-num" type="text" class="flex-1 rounded-md border border-gray-300 bg-white px-3 py-2 text-[12px]" placeholder="-">
               </div>
             </div>
             <div class="md:col-span-3">
               <label for="vet-ficha-cad-fone2-ddd" class="block text-[11px] font-semibold text-gray-800">Telefone 2:</label>
               <div class="mt-1 flex gap-2">
-                <input id="vet-ficha-cad-fone2-ddd" type="text" maxlength="2" value="21" class="w-12 rounded-md border border-gray-300 bg-white px-2 py-2 text-[12px]">
+                <input id="vet-ficha-cad-fone2-ddd" type="text" maxlength="2" placeholder="DDD" class="w-12 rounded-md border border-gray-300 bg-white px-2 py-2 text-[12px]">
                 <input id="vet-ficha-cad-fone2-num" type="text" class="flex-1 rounded-md border border-gray-300 bg-white px-3 py-2 text-[12px]" placeholder="-">
               </div>
             </div>
@@ -531,14 +531,14 @@ function clearClienteForm() {
     else if (el.tagName === 'SELECT') el.value = k === 'tipoConta' ? 'pessoa_fisica' : '';
     else el.value = '';
   });
-  c.cidade.value = 'RIO DE JANEIRO'; c.uf.value = 'RJ'; c.pais.value = 'Brasil'; c.f1ddd.value = c.f1ddd.value || '21'; c.f2ddd.value = c.f2ddd.value || '21';
+  c.cidade.value = 'RIO DE JANEIRO'; c.uf.value = 'RJ'; c.pais.value = 'Brasil'; c.f1ddd.value = c.f1ddd.value || ''; c.f2ddd.value = c.f2ddd.value || '';
   modalState.addressId = ''; modalState.selectedAddress = null;
 }
 
 function applyDefaultDdds() {
-  if (!setMaskedValue('topDdd', '21')) { if (refs.topDdd) refs.topDdd.value = '21'; }
-  if (!setMaskedValue('fone1Ddd', '21')) { if (refs.c?.f1ddd) refs.c.f1ddd.value = '21'; }
-  if (!setMaskedValue('fone2Ddd', '21')) { if (refs.c?.f2ddd) refs.c.f2ddd.value = '21'; }
+  if (!setMaskedValue('topDdd', '')) { if (refs.topDdd) refs.topDdd.value = ''; }
+  if (!setMaskedValue('fone1Ddd', '')) { if (refs.c?.f1ddd) refs.c.f1ddd.value = ''; }
+  if (!setMaskedValue('fone2Ddd', '')) { if (refs.c?.f2ddd) refs.c.f2ddd.value = ''; }
 }
 
 function setClienteRegisterMode(enabled) {
@@ -613,12 +613,12 @@ function fillCliente(cliente) {
   const p1 = splitPhone(pickFirst(cliente.celular, cliente.telefone));
   if (p1.ddd) {
     if (!setMaskedValue('fone1Ddd', p1.ddd, { unmasked: true })) c.f1ddd.value = p1.ddd;
-  } else if (!c.f1ddd.value) c.f1ddd.value = '21';
+  } else if (!c.f1ddd.value) c.f1ddd.value = '';
   if (!setMaskedValue('fone1Num', p1.num || '', { unmasked: true })) c.f1num.value = p1.num || '';
   const p2 = splitPhone(pickFirst(cliente.telefone, cliente.telefoneSecundario, cliente.celularSecundario));
   if (p2.ddd) {
     if (!setMaskedValue('fone2Ddd', p2.ddd, { unmasked: true })) c.f2ddd.value = p2.ddd;
-  } else if (!c.f2ddd.value) c.f2ddd.value = '21';
+  } else if (!c.f2ddd.value) c.f2ddd.value = '';
   if (!setMaskedValue('fone2Num', p2.num || '', { unmasked: true })) c.f2num.value = p2.num || '';
 }
 
@@ -731,21 +731,6 @@ function normalizePhoneForCompare(value) {
   return x;
 }
 
-function buildPhoneVariants(value) {
-  const normalized = normalizePhoneForCompare(value);
-  const variants = new Set();
-  if (!normalized) return variants;
-  variants.add(normalized);
-  if (normalized.length >= 11) variants.add(normalized.slice(-11));
-  if (normalized.length >= 10) variants.add(normalized.slice(-10));
-  if (normalized.length >= 9) variants.add(normalized.slice(-9));
-  if (normalized.length >= 8) variants.add(normalized.slice(-8));
-  if (normalized.length === 11 && normalized[2] === '9') {
-    variants.add(`${normalized.slice(0, 2)}${normalized.slice(3)}`);
-    variants.add(normalized.slice(3));
-  }
-  return variants;
-}
 
 function clientePhoneCandidates(cliente) {
   if (!cliente || typeof cliente !== 'object') return [];
@@ -794,141 +779,35 @@ function clientePhoneCandidates(cliente) {
 }
 
 function listHasPhoneMatch(list, targetDigits) {
-  const targetVariants = buildPhoneVariants(targetDigits);
-  if (!Array.isArray(list) || !list.length || !targetVariants.size) return null;
-  return list.find((entry) => {
-    const phones = clientePhoneCandidates(entry);
-    return phones.some((candidate) => {
-      const candidateVariants = buildPhoneVariants(candidate);
-      for (const cv of candidateVariants) {
-        if (targetVariants.has(cv)) return true;
-        for (const tv of targetVariants) {
-          if (cv.endsWith(tv) || tv.endsWith(cv)) return true;
-        }
-      }
-      return false;
-    });
-  }) || null;
-}
-
-function formatLocalPhoneDigits(value) {
-  const digits = d(value);
-  if (digits.length === 8) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
-  if (digits.length === 9) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
-  return digits;
-}
-
-function buildPhoneSearchQueries(targetDigits) {
-  const targetNormalized = normalizePhoneForCompare(targetDigits);
-  const local9 = targetNormalized.slice(-9);
-  const local8 = targetNormalized.slice(-8);
-  const dddValue = targetNormalized.length >= 10 ? targetNormalized.slice(0, 2) : '';
-  const localValue = dddValue ? targetNormalized.slice(2) : targetNormalized;
-  const localFormatted = formatLocalPhoneDigits(localValue);
-  const formattedQueries = (() => {
-    const variants = new Set();
-    if (localValue) {
-      variants.add(localValue);
-      variants.add(localFormatted);
-    }
-    if (dddValue && localValue) {
-      variants.add(`${dddValue}${localValue}`);
-      variants.add(`${dddValue} ${localValue}`);
-      variants.add(`${dddValue}-${localValue}`);
-      variants.add(`(${dddValue})${localValue}`);
-      variants.add(`(${dddValue}) ${localValue}`);
-      variants.add(`(${dddValue}) ${localFormatted}`);
-      variants.add(`${dddValue} ${localFormatted}`);
-    }
-    return Array.from(variants).filter(Boolean);
-  })();
-  return Array.from(
-    new Set(
-      [targetDigits, targetNormalized, local9, local8, ...formattedQueries].filter(
-        (value) => value && String(value).trim().length >= 8
-      )
-    )
-  );
+  if (!Array.isArray(list)) return null;
+  const target = targetDigits;
+  const local = digits => digits.length >= 10 ? digits.slice(2) : digits;
+  const key = digits => local(digits).replace(/^9(?=\d{8}$)/, '');
+  const matches = list.filter(entry => clientePhoneCandidates(entry).some(value => {
+    const phone = String(value || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+    if (target.length >= 10 && (phone.length < 10 || target.slice(0,2) !== phone.slice(0,2))) return false;
+    return key(target) === key(phone);
+  }));
+  return matches.length === 1 ? matches[0] : null;
 }
 
 async function lookupClienteByPhone() {
   const phoneDigits = normalizePhoneForCompare(`${d(refs.topDdd?.value || '').slice(0, 2)}${d(refs.topNum?.value || '')}`);
-  if (phoneDigits.length !== 10 && phoneDigits.length !== 11) return;
-  if (modalState.lastPhoneLookup === phoneDigits) return;
+  if (![8,9,10,11].includes(phoneDigits.length)) {
+    modalState.lastPhoneLookup = '';
+    return false;
+  }
+  if (modalState.lastPhoneLookup === phoneDigits) return false;
   modalState.lastPhoneLookup = phoneDigits;
   try {
-    const queries = buildPhoneSearchQueries(phoneDigits);
-    let matched = null;
-
-    for (const query of queries) {
-      const resp = await api(`/func/clientes/buscar?q=${encodeURIComponent(query)}&limit=12`);
-      if (!resp.ok) continue;
-      const list = await resp.json().catch(() => []);
-      matched = listHasPhoneMatch(list, phoneDigits) || (Array.isArray(list) && list.length === 1 ? list[0] : null);
-      if (matched?._id) break;
-    }
-
-    if (!matched?._id) {
-      for (const query of queries) {
-        for (const page of [1, 2, 3]) {
-          const resp = await api(`/func/clientes?page=${page}&limit=50&search=${encodeURIComponent(query)}`);
-          if (!resp.ok) continue;
-          const payload = await resp.json().catch(() => ({}));
-          const items = Array.isArray(payload?.items) ? payload.items : [];
-          matched = listHasPhoneMatch(items, phoneDigits);
-          if (matched?._id) break;
-          if (!items.length) break;
-        }
-        if (matched?._id) break;
-      }
-    }
-
-    // Confere detalhes (incluindo telefones secundarios) quando a lista nao trouxe todos os campos.
-    if (!matched?._id) {
-      for (const query of queries) {
-        const resp = await api(`/func/clientes/buscar?q=${encodeURIComponent(query)}&limit=6`);
-        if (!resp.ok) continue;
-        const list = await resp.json().catch(() => []);
-        if (!Array.isArray(list) || !list.length) continue;
-        for (const item of list) {
-          const id = normalizeId(item?._id);
-          if (!id) continue;
-          const detailResp = await api(`/func/clientes/${id}`);
-          if (!detailResp.ok) continue;
-          const detail = await detailResp.json().catch(() => null);
-          if (!detail) continue;
-          if (listHasPhoneMatch([detail], phoneDigits)) {
-            matched = detail;
-            break;
-          }
-        }
-        if (matched?._id) break;
-      }
-    }
-
-    // Fallback final: varre listagem sem filtro e valida todos os telefones localmente.
-    if (!matched?._id) {
-      let totalPages = null;
-      for (let page = 1; page <= (totalPages || 9999); page += 1) {
-        const resp = await api(`/func/clientes?page=${page}&limit=50`);
-        if (!resp.ok) break;
-        const payload = await resp.json().catch(() => ({}));
-        const items = Array.isArray(payload?.items) ? payload.items : [];
-        matched = listHasPhoneMatch(items, phoneDigits);
-        if (matched?._id) break;
-        const parsedTotalPages = Number.parseInt(String(payload?.pagination?.totalPages || '0'), 10);
-        if (Number.isInteger(parsedTotalPages) && parsedTotalPages > 0) {
-          totalPages = parsedTotalPages;
-        }
-        if (!items.length) break;
-      }
-    }
-
+    const response = await api(`/func/clientes/buscar?q=${encodeURIComponent(phoneDigits)}&limit=50`);
+    const list = response.ok ? await response.json() : [];
+    if (modalState.lastPhoneLookup !== phoneDigits) return false;
+    const matched = listHasPhoneMatch(list, phoneDigits);
     if (!matched?._id) {
       modalState.lastPhoneLookup = '';
-      return;
+      return false;
     }
-    setClienteRegisterMode(false);
     await loadCliente(matched._id);
     setTab('cliente');
   } catch {

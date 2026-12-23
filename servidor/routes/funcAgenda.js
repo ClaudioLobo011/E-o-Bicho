@@ -386,10 +386,10 @@ async function buildClientePayload(body = {}, opts = {}) {
     email = buildCadastroFallbackEmail(`${Date.now()}-${randomBytes(3).toString('hex')}`);
   }
 
-  const celular = sanitizeTelefone(body.celular || currentUser?.celular || '');
+  const celular = sanitizeTelefone(body.celular || currentUser?.celular || body.telefone || '');
   if (!celular) throw new Error('Celular é obrigatório.');
   const celularNormalizado = normalizeBrazilPhone(celular);
-  if (!celularNormalizado || celularNormalizado.length !== 11) throw new Error('Informe um celular válido, com DDD.');
+  if (!celularNormalizado) throw new Error('Informe um telefone com DDD e 8 ou 9 dígitos.');
 
   const telefone = sanitizeTelefone(body.telefone);
   const celular2 = sanitizeTelefone(body.celular2 || body.celularSecundario);
@@ -509,7 +509,8 @@ function normalizePhoneWithDdd(dddValue, phoneValue) {
   }
 
   if (digits.length === 8 || digits.length === 9) {
-    const ddd = onlyDigits(dddValue).slice(-2) || '21';
+    const ddd = onlyDigits(dddValue).slice(-2);
+    if (!ddd) return digits;
     digits = `${ddd}${digits}`;
   }
 
@@ -1833,6 +1834,22 @@ router.get('/sync/full', authMiddleware, requireStaff, async (req, res) => {
 });
 
 // ---------- CLIENTES (GERENCIAMENTO) ----------
+// Search only: aliases must not be used by duplicate checks or authentication.
+function customerPhoneSearch(raw) {
+  const patterns = String(raw).slice(0,180).split('+').flatMap(term=>{
+    if (!/^[\d ().-]+$/.test(term)) return [];
+    const digits=term.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'');
+    if (digits.length<8 || digits.length>11) return [];
+    const area=digits.length>=10 ? digits.slice(0,2) : '';
+    const local=digits.slice(area.length);
+    const sep='[ ().-]{0,4}';
+    const number=local.replace(/^9(?=\d{8}$)/,'').split('').join(sep);
+    const ddd=area ? area.split('').join(sep) : '(?:[0-9]'+sep+'[0-9])?';
+    return ['^(?:[+]?'+'55)?'+sep+ddd+sep+(local.length===8||local.startsWith('9')?'(?:9'+sep+')?':'')+number+' *$'];
+  });
+  return patterns.length ? new RegExp(patterns.join('|')) : null;
+}
+
 function desktopClientSearch(req, raw) {
   if (!/[*+]/.test(raw)) return null;
   const branches=raw.slice(0,180).split('+').map(term=>term.trim()).filter(term=>term.replace(/[\s*]/g,'')).map(term=>term.split(/\*+/).filter(Boolean).map(escapeRegex).join('.*'));
@@ -1862,13 +1879,12 @@ router.get('/clientes', authMiddleware, requireStaff, async (req, res) => {
       if (wildcard) {
         for (const field of ['cpf', 'cnpj', 'celular', 'telefone', 'celularSecundario', 'telefoneSecundario']) or.push({ [field]: wildcard });
       }
+      const phoneSearch = customerPhoneSearch(search);
+      if (phoneSearch) for (const field of ['celular','telefone','celularSecundario','telefoneSecundario']) or.push({[field]:phoneSearch});
       if (only.length >= 3) {
         or.push({ cpf: new RegExp(only) });
         or.push({ cnpj: new RegExp(only) });
-        or.push({ celular: new RegExp(only) });
-        or.push({ telefone: new RegExp(only) });
-        or.push({ celularSecundario: new RegExp(only) });
-        or.push({ telefoneSecundario: new RegExp(only) });
+        if (!phoneSearch) for (const field of ['celular','telefone','celularSecundario','telefoneSecundario']) or.push({[field]:new RegExp(only)});
       }
       if (mongoose.Types.ObjectId.isValid(search)) {
         or.push({ _id: new mongoose.Types.ObjectId(search) });
@@ -2842,13 +2858,12 @@ router.get('/clientes/buscar', authMiddleware, requireStaff, async (req, res) =>
     if (numericCode) {
       or.push({ codigoCliente: numericCode });
     }
+    const phoneSearch = customerPhoneSearch(q);
+    if (phoneSearch) for (const field of ['celular','telefone','celularSecundario','telefoneSecundario']) or.push({[field]:phoneSearch});
     if (onlyDigits.length >= 4) {
       or.push({ cpf: new RegExp(onlyDigits) });
       or.push({ cnpj: new RegExp(onlyDigits) });
-      or.push({ celular: new RegExp(onlyDigits) });
-      or.push({ telefone: new RegExp(onlyDigits) });
-      or.push({ celularSecundario: new RegExp(onlyDigits) });
-      or.push({ telefoneSecundario: new RegExp(onlyDigits) });
+      if (!phoneSearch) for (const field of ['celular','telefone','celularSecundario','telefoneSecundario']) or.push({[field]:new RegExp(onlyDigits)});
     }
 
     const users = await User.find({ $or: or, $and: [selectablePersonQuery()] })
@@ -2999,7 +3014,7 @@ router.get('/clientes/whatsapp', authMiddleware, requireStaff, async (req, res) 
         { email: regex },
       ];
       if (onlyDigits.length >= 3) {
-        const phoneRegex = new RegExp(onlyDigits);
+        const phoneRegex = customerPhoneSearch(q) || new RegExp(onlyDigits);
         or.push({ celular: phoneRegex });
         or.push({ celularSecundario: phoneRegex });
       }
