@@ -2511,10 +2511,23 @@ router.post('/clientes/:id/pendencias/ajuste', authMiddleware, requireStaff, asy
     const signal = operation === 'credito' ? 1 : -1;
 
     // Never overwrite a concurrent PDV credit debit using a stale document.
-    const updated = await User.findByIdAndUpdate(id, [
+    const filter = { _id:id };
+    if (operation === 'debito') {
+      const { available,select } = require('../services/desktopCreditHolds');
+      const balance = await User.findById(id).select(select).lean();
+      if (!balance) return res.status(404).json({ message:'Cliente não encontrado.' });
+      if (balance.desktopCreditHolds) {
+        const free = available(balance);
+        if (free < Math.round(value*100) && free < Math.round(balance.valorPendente*100))
+          return res.status(409).json({message:'Parte do crédito está reservada em um PDV. Sincronize a loja antes do ajuste.'});
+      }
+      filter.valorPendente = balance.valorPendente ?? null;
+      filter.desktopCreditHolds = balance.desktopCreditHolds ?? null;
+    }
+    const updated = await User.findOneAndUpdate(filter, [
       { $set: { valorPendente: { $round: [{ $add: [{ $ifNull: ['$valorPendente', 0] }, signal * value] }, 2] } } },
     ], { new: true }).select('valorPendente');
-    if (!updated) return res.status(404).json({ message: 'Cliente nao encontrado.' });
+    if (!updated) return res.status(409).json({ message: 'Cadastro ou saldo alterado. Atualize antes de tentar novamente.' });
     const nextPending = parseNumber(updated.valorPendente, 0);
 
     const limiteCredito = parseNumber(cliente.limiteCredito, 0);

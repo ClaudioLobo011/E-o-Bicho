@@ -49,6 +49,7 @@ const userSchema = new Schema({
   empresaPrincipal: { type: Schema.Types.ObjectId, ref: 'Store' },
   limiteCredito: { type: Number, default: 0 },
   valorPendente: { type: Number, default: 0 },
+  desktopCreditHolds: { type: mongoose.Schema.Types.Mixed, select: false, default: undefined },
   empresaContratual: { type: Schema.Types.ObjectId, ref: 'Store', default: null },
 
   // --- Campos Específicos de Pessoa Física ---

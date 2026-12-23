@@ -283,13 +283,16 @@ router.get('/sales', async (req, res) => {
 });
 
 async function loadDirectoryUpserts(entity, host, cursor, limit) {
-  const userFields = '_id codigoCliente nomeCompleto nomeContato razaoSocial email cpf cnpj inscricaoEstadual celular telefone celularSecundario telefoneSecundario tipoConta genero dataNascimento criadoEm observacao observacoes role grupos userGroup empresas empresaPrincipal empresaContratual limiteCredito valorPendente dataDemissao situacao createdAt updatedAt';
+  const userFields = '_id codigoCliente nomeCompleto nomeContato razaoSocial email cpf cnpj inscricaoEstadual celular telefone celularSecundario telefoneSecundario tipoConta genero dataNascimento criadoEm observacao observacoes role grupos userGroup empresas empresaPrincipal empresaContratual limiteCredito valorPendente dataDemissao situacao createdAt updatedAt +desktopCreditHolds';
   let query = {};
   let documents = [];
   if (entity === 'customers') {
     query = { $and: [{ $or: [{ role: 'cliente' }, { codigoCliente: { $exists: true, $ne: null } }] }, cursorQuery(cursor)] };
     documents = await User.find(query).select(userFields).sort({ updatedAt: 1, _id: 1 }).limit(limit + 1).lean();
-    return { documents, map: (page) => page.map(customerForDesktop) };
+    return { documents, map: (page) => page.map(user => ({
+      ...customerForDesktop(user),
+      ...(user.desktopCreditHolds ? {hold:require('../services/desktopCreditHolds').snapshot(user,host)} : {})
+    })) };
   }
   if (entity === 'pets') {
     query = { ...cursorQuery(cursor) };

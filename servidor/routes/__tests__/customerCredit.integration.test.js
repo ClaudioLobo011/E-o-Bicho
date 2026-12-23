@@ -108,4 +108,38 @@ test('Desktop real: SQLite, baixa online, envio, delivery e cancelamento repetid
   const retry = { ...delivered, eventId: 'different-key' };
   await assert.rejects(coordinator.complete(retry, () => db.finalizeSale(retry)), /finalizado/);
   assert.equal((await ledger.balance(customerId)).balance, 61.9);
+  // The server grants a reserve to this host. Sale and retry run disconnected,
+  // then the exact SQLite events are replayed through the production API.
+  const {createCreditSnapshot}=require(path.resolve(__dirname,'../../../../Executaveis/apps/store-service/src/creditSnapshot'));
+  const hostId=String(paired.body.hostId);
+  assert.match(hostId,/^[a-f0-9]{24}$/);
+  await User.collection.updateOne({_id:f.customerId},{$set:{desktopCreditHolds:{[hostId]:{issued:6190}}}});
+  cloud.config=()=>({pdvId,hostId,baseUrl:'test'});
+  cloud.creditSnapshot=db.creditSnapshot=createCreditSnapshot(db,cloud);
+  await db.creditSnapshot.ready();
+  db.setSetting('cloudSocket',{connected:false});
+  const offline={...input,eventId:'offline-sale'};
+  const requestOnline=cloud.request;
+  cloud.request=async()=>{throw Error('unexpected internet');};
+  const local=await coordinator.complete(offline,()=>db.finalizeSale(offline));
+  assert.equal(coordinator.balance(customerId).balance,1.9);
+  assert.equal((await ledger.balance(customerId)).balance,61.9);
+  await send(db.pendingOutbox());await send(db.pendingOutbox());
+  assert.equal((await ledger.balance(customerId)).balance,1.9);
+  db.cancelSale({eventId:'offline-reverse',pdvId,saleId:local.id,reason:'Teste'});
+  await send(db.pendingOutbox());await send(db.pendingOutbox());
+  assert.equal((await ledger.balance(customerId)).balance,61.9);
+  cloud.request=requestOnline;
+  const sockets=new Map([['origin',{data:{desktopSyncHost:{hostId}},timeout:()=>({
+    emit:async(name,packet,ack)=>ack(null,{ok:await db.creditSnapshot.release(packet)})
+  })}]]);
+  app.set('socketio',{sockets:{sockets}});
+  const foreign=await fixture();
+  const p=await http.post(`/desktop/pdvs/${foreign.pdvId}/pairing-code`).set('Authorization','Bearer test').send();
+  const second=await http.post('/desktop/pair').send({pairingCode:p.body.pairingCode,machineId:'foreign',name:'Other'});
+  const use=await http.post('/desktop/customer-credit/use').set('X-Desktop-Token',second.body.token)
+    .send({customerId,amount:61.9,eventId:'foreign-sale'});
+  assert.equal(use.status,200,use.text);
+  assert.equal(coordinator.balance(customerId).balance,0);
+  assert.equal((await ledger.balance(customerId)).balance,0);
 });

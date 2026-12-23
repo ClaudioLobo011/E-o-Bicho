@@ -511,6 +511,8 @@ async function createDesktopExchange(source, pdv, host, eventId) {
       });
     } catch (error) {
       if (error?.code !== 11000) throw error;
+      const registered = await Exchange.findOne({ pdv: pdv._id, desktopExchangeId: clean(source.id || source.exchangeId) });
+      if (registered) return registered;
     }
   }
   throw new Error('Não foi possível gerar o código da troca na nuvem.');
@@ -519,33 +521,46 @@ async function createDesktopExchange(source, pdv, host, eventId) {
 async function materializeDesktopExchangeEvent(event, pdv, host) {
   const source = event.payload && typeof event.payload === 'object' ? event.payload : {};
   const exchange = await createDesktopExchange(source, pdv, host, event.eventId);
-  const processedIds = Array.isArray(exchange.desktopEventIds) ? exchange.desktopEventIds.map(clean) : [];
-  if (event.type === 'exchange.registered' || processedIds.includes(event.eventId) && exchange.inventoryProcessed) return;
   if (event.type !== 'exchange.finalized') return;
-  if (!exchange.inventoryProcessed) {
+  await mongoose.connection.transaction(async session => {
+    const current = await Exchange.findById(exchange._id).session(session);
+    if (!current || current.inventoryProcessed) return;
     const defaultDepositId = toObjectIdOrNull(pdv?.configuracoesEstoque?.depositoPadrao);
     if (!defaultDepositId) throw new Error('Configure o depósito padrão para sincronizar a troca.');
-    const movements = [];
-    desktopExchangeItems(source.returnedItems).forEach((item) => movements.push({ productId: item.productId, quantity: item.quantity }));
+    const movements = new Map();
+    const addMovement = (item, direction) => {
+      const id = String(item.productId);
+      movements.set(id, (movements.get(id) || 0) + direction * item.quantity);
+    };
+    desktopExchangeItems(source.returnedItems).forEach(item => addMovement(item, 1));
     if (clean(source.inventoryMode).toLowerCase() !== 'return_only') {
-      desktopExchangeItems(source.takenItems).forEach((item) => movements.push({ productId: item.productId, quantity: -item.quantity }));
+      desktopExchangeItems(source.takenItems).forEach(item => addMovement(item, -1));
     }
-    for (const movement of movements) {
-      await adjustProductStockForDeposit({ productId: movement.productId, depositId: defaultDepositId, quantity: movement.quantity });
+    for (const [productId, quantity] of movements) {
+      if (Math.abs(quantity) < 0.000001) continue;
+      await adjustProductStockForDeposit({ productId, depositId: defaultDepositId, quantity:Number(quantity.toFixed(6)), session });
     }
-    if (clean(source.outcome) === 'credit' && mongoose.Types.ObjectId.isValid(source.customerId) && Number(source.refundAmount || 0) > 0) {
-      await User.updateOne({ _id: source.customerId }, { $inc: { valorPendente: Number(source.refundAmount) } });
+    if (clean(source.outcome) === 'credit') {
+      const amount = Math.round(Number(source.refundAmount || 0) * 100) / 100;
+      if (!mongoose.Types.ObjectId.isValid(source.customerId) || !(amount > 0)) throw new Error('Cliente ou valor inválido para o crédito da troca.');
+      const reserve = source.creditReservationVersion === 1 ? require('../services/desktopCreditHolds').field(host)+'.issued' : null;
+      const updated = await User.updateOne({ _id: source.customerId }, [
+        { $set: { valorPendente: { $round: [{ $add: [{ $ifNull: ['$valorPendente', 0] }, amount] }, 2] },
+          ...(reserve ? {[reserve]:{$add:[{$ifNull:['$'+reserve,0]},{$min:[Math.round(amount*100),
+            {$max:[0,{$add:[Math.round(amount*100),{$round:[{$multiply:[{$ifNull:['$valorPendente',0]},100]},0]}]}]}]}]}} : {}) } },
+      ], { session });
+      if (!updated.matchedCount) throw new Error('Cliente não encontrado para registrar o crédito da troca.');
     }
-    exchange.inventoryProcessed = true;
-    exchange.inventoryProcessedAt = new Date(source.finalizedAt || Date.now());
-    exchange.finalizedAt = exchange.inventoryProcessedAt;
-  }
-  exchange.desktopOutcome = clean(source.outcome);
-  exchange.generatedSaleId = clean(source.generatedSaleId);
-  exchange.generatedSaleCode = clean(source.generatedSaleCode);
-  exchange.desktopEventIds = Array.from(new Set([...processedIds, event.eventId])).slice(-200);
-  exchange.finalizedBy = desktopEventActor(source, host);
-  await exchange.save();
+    current.inventoryProcessed = true;
+    current.inventoryProcessedAt = new Date(source.finalizedAt || Date.now());
+    current.finalizedAt = current.inventoryProcessedAt;
+    current.desktopOutcome = clean(source.outcome);
+    current.generatedSaleId = clean(source.generatedSaleId);
+    current.generatedSaleCode = clean(source.generatedSaleCode);
+    current.desktopEventIds = Array.from(new Set([...(current.desktopEventIds || []).map(clean), event.eventId])).slice(-200);
+    current.finalizedBy = desktopEventActor(source, host);
+    await current.save({ session });
+  });
 }
 
 async function materializeDesktopTransferEvent(event, pdv, host) {
@@ -834,6 +849,19 @@ async function materializeDesktopAppointmentEvent(event, host, session = null) {
   Object.assign(appointment, values, { version: expectedVersion + 1 });
   await appointment.save({ session });
   return appointment;
+}
+
+function desktopSaleParties(source) {
+  const operatorId = clean(source.operator?.id || source.operator?._id || source.operatorId);
+  const operatorName = clean(source.operator?.name || source.operatorName);
+  const selectedId = clean(source.sellerId);
+  const sellerSource = source.sellerSource === 'operator' || !selectedId ? 'operator' : 'selected';
+  const id = selectedId || operatorId;
+  return {
+    seller: id ? { id, codigo: clean(source.sellerCode), nome: clean(source.sellerName) || (!selectedId ? operatorName : '') } : null,
+    sellerSource,
+    ...(operatorId || operatorName ? { operator: { id: operatorId, name: operatorName } } : {}),
+  };
 }
 
 async function materializeDesktopEvent(event, pdv, host) {
@@ -1271,6 +1299,7 @@ async function materializeDesktopEvent(event, pdv, host) {
       additionValue: Number(source.additionTotal || 0),
       address: source.address || null,
       courier: source.courier || { id: source.courierId || '', label: source.courierName || '' },
+      ...desktopSaleParties(source),
       status: 'registrado',
     };
   } else if (event.type === 'delivery.finalized') {
@@ -1296,6 +1325,7 @@ async function materializeDesktopEvent(event, pdv, host) {
       receivables: source.receivables || [],
       address: source.address || null,
       courier: source.courier || { id: source.courierId || '', label: source.courierName || '' },
+      ...desktopSaleParties(source),
       status: 'finalizado',
     };
   } else {
@@ -1314,9 +1344,7 @@ async function materializeDesktopEvent(event, pdv, host) {
       petName: source.petName || '',
       appointmentId: clean(source.appointmentId || ''),
       appointmentIds: Array.from(new Set((Array.isArray(source.appointmentIds) ? source.appointmentIds : [source.appointmentId]).map(clean).filter(Boolean))),
-      sellerId: source.sellerId || '',
-      sellerCode: source.sellerCode || '',
-      sellerName: source.sellerName || '',
+      ...desktopSaleParties(source),
       items: await hydrateSaleItems(source.items || []),
       payments,
       totalBruto: Number(source.grossTotal ?? source.totalBruto ?? 0),
@@ -1346,6 +1374,7 @@ async function materializeDesktopEvent(event, pdv, host) {
     };
   }
   if (['sale.completed', 'delivery.finalized'].includes(event.type)) {
+    if (source.reservedCredit === true) payload.reservedCredit = true;
     payload.receiptSnapshot = {
       nfseCustomerIdentification: payload.nfseCustomerIdentification,
       nfseEnvironment: payload.nfseEnvironment || '',
@@ -2230,6 +2259,7 @@ router.get('/agenda/commission-report', authenticateHost, async (req, res) => {
       const current = groupedRows.get(key) || {
         appointmentId: key,
         sourceAppointmentId: appointmentId,
+        clientMutationId: clean(appointment.clientMutationId),
         petName: clean(appointment.pet?.nome) || 'Pet',
         customerName: userName(appointment.cliente) || 'Cliente',
         scheduledAt: scheduledAt || appointment.scheduledAt,
@@ -2528,7 +2558,16 @@ router.post('/events/batch', authenticateHost, async (req, res) => {
           await record.save();
         }
       }
-      results.push({ eventId, accepted: true, replayed, status: record.status });
+      const receipt = { eventId, accepted: true, replayed, status: record.status };
+      // Return the authoritative allocation even when this is a replay after a lost ACK.
+      if (record.status === 'processed' && record.type === 'exchange.finalized' &&
+          record.payload?.outcome === 'credit' && record.payload.creditReservationVersion === 1) {
+        const holds = require('../services/desktopCreditHolds');
+        const user = await User.findById(record.payload.customerId).select(holds.select).lean();
+        if (user) receipt.credit = {id:String(user._id),pendingAmount:user.valorPendente,
+          updatedAt:user.updatedAt,hold:holds.snapshot(user,host)};
+      }
+      results.push(receipt);
     } catch (error) {
       await PdvDesktopEvent.updateOne({ pdv: host.pdv, eventId, status: { $ne: 'processed' } }, { $set: { status: 'failed', error: error?.message || 'Falha ao processar evento.' } }).catch(() => {});
       results.push({

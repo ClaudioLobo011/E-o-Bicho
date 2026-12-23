@@ -1782,6 +1782,8 @@ const normalizeSaleRecordPayload = (record) => {
     seller: sellerSource && typeof sellerSource === 'object' ? { ...sellerSource } : null,
     sellerName: sellerName || '',
     sellerCode,
+    ...(record.sellerSource ? { sellerSource: record.sellerSource } : {}),
+    ...(record.operator && typeof record.operator === 'object' ? { operator: { ...record.operator } } : {}),
     paymentTags,
     items,
     discountValue,
@@ -5904,6 +5906,8 @@ const runPdvCommandInternal = async ({
       nfseCustomerIdentification: payload.nfseCustomerIdentification === 'not_informed' ? 'not_informed' : 'identified',
       nfseEnvironment: getNfseEnvironmentSnapshot(payload),
       seller,
+      sellerSource: payload?.sellerSource,
+      operator: payload?.operator,
       paymentTags,
       items,
       discountValue,
@@ -7156,6 +7160,9 @@ const runPdvCommandInternal = async ({
         saleCodeLabel: normalizeString(payload?.saleCodeLabel || ''),
         customerName,
         customerDocument,
+        seller: payload.seller,
+        sellerSource: payload.sellerSource,
+        operator: payload.operator,
         nfseCustomerIdentification: payload.nfseCustomerIdentification === 'not_informed' ? 'not_informed' : 'identified',
         nfseEnvironment: getNfseEnvironmentSnapshot(originalSale || payload),
         items,
@@ -7198,6 +7205,8 @@ const runPdvCommandInternal = async ({
         payments: payments.map((payment) => ({ ...payment })),
         discount: discountValue,
         addition: additionValue,
+        ...(payload.seller ? { seller: payload.seller, sellerId: payload.seller.id, sellerName: payload.seller.nome, sellerCode: payload.seller.codigo, sellerSource: payload.sellerSource } : {}),
+        ...(payload.operator ? { operator: payload.operator } : {}),
         address: address ? { ...address } : null,
         courier,
         courierId: courier.id || '',
@@ -7318,6 +7327,8 @@ const runPdvCommandInternal = async ({
       nextSales[saleIndex] = normalizeSaleRecordPayload({
         ...existingSale,
         customerCredit: payload.customerCredit,
+        ...(payload.seller ? { seller: payload.seller, sellerName: payload.seller.nome, sellerCode: payload.seller.codigo, sellerSource: payload.sellerSource } : {}),
+        ...(payload.operator ? { operator: payload.operator } : {}),
         saleCode: normalizeString(payload?.saleCode || existingSale?.saleCode || targetOrder?.saleCode || ''),
         nfseCustomerIdentification: payload.nfseCustomerIdentification === undefined
           ? existingSale.nfseCustomerIdentification
@@ -7368,6 +7379,8 @@ const runPdvCommandInternal = async ({
     targetOrder.payments = payments.map((payment) => ({ ...payment }));
     targetOrder.discount = discountValue;
     targetOrder.addition = additionValue;
+    if (payload.seller) Object.assign(targetOrder, { seller: payload.seller, sellerId: payload.seller.id, sellerName: payload.seller.nome, sellerCode: payload.seller.codigo, sellerSource: payload.sellerSource });
+    if (payload.operator) targetOrder.operator = payload.operator;
     targetOrder.courier = courier.id || courier.label ? { ...courier } : targetOrder.courier || null;
     const effectiveCourier =
       targetOrder.courier && typeof targetOrder.courier === 'object'
@@ -7492,6 +7505,9 @@ const runPdvCommand = async options => {
   const payload = { ...options.payload, customerCredit: intent || undefined };
   if (!intent) return runPdvCommandInternal({ ...options, payload });
   if (options.desktopHost) {
+    if (payload.reservedCredit === true) {
+      await ledger.use({...intent,originHost:String(options.desktopHost._id)});
+    }
     await ledger.verify(intent);
     return runPdvCommandInternal({ ...options, payload });
   }

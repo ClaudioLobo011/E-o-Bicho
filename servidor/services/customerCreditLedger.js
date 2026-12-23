@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { createHash } = require('node:crypto');
 const User = require('../models/User');
+const holds = require('./desktopCreditHolds');
 
 // Do not expire these records: an old retry must never spend/refund twice.
 const schema = new mongoose.Schema({
@@ -38,15 +39,14 @@ async function change(input, reverse = false, write = null) {
         if (!reverse && existing?.status === 'reversed') throw error('Esta tentativa de crédito já foi desfeita. Inicie uma nova tentativa.', 'CUSTOMER_CREDIT_REVERSED');
         let user;
         if (!existing && !reverse) {
-          user = await User.findOneAndUpdate({ _id: customerId, valorPendente: { $gte: cents / 100 } },
-            [{ $set: { valorPendente: { $round: [{ $subtract: ['$valorPendente', cents / 100] }, 2] } } }], { new: true, session }).select('valorPendente');
+          user = await holds.debit(customerId,cents,session,input.originHost);
           if (!user) throw error('O saldo de crédito mudou ou é insuficiente. Confira o saldo e o pagamento.', 'CUSTOMER_CREDIT_INSUFFICIENT');
         } else if (reverse && existing?.status === 'used') {
           user = await User.findByIdAndUpdate(customerId,
-            [{ $set: { valorPendente: { $round: [{ $add: [{ $ifNull: ['$valorPendente', 0] }, cents / 100] }, 2] } } }], { new: true, session }).select('valorPendente');
+            [{ $set: { valorPendente: { $round: [{ $add: [{ $ifNull: ['$valorPendente', 0] }, cents / 100] }, 2] } } }], { new: true, session }).select('valorPendente updatedAt');
           if (!user) throw error('Cliente não encontrado para devolver o crédito.');
         } else {
-          user = await User.findById(customerId).session(session).select('valorPendente');
+          user = await User.findById(customerId).session(session).select('valorPendente updatedAt');
           if (!user) throw error('Cliente não encontrado.');
         }
         if (!existing) await Ledger.create([{ _id: id, scope, eventId, customerId, cents, status: reverse ? 'reversed' : 'used' }], { session });
@@ -54,6 +54,7 @@ async function change(input, reverse = false, write = null) {
         // A reversal arriving before a timed-out debit leaves a tombstone.
         result = { ...input, status: reverse ? 'reversed' : 'used', balance: Math.max(0, Math.round(Number(user.valorPendente || 0) * 100) / 100), replayed: Boolean(existing && (!reverse || existing.status === 'reversed')) };
         result.pendingAmount = Math.round(Number(user.valorPendente || 0) * 100) / 100;
+        result.updatedAt = user.updatedAt;
         if (write) result.writeResult = await write(session);
       });
       return result;

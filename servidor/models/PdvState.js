@@ -80,6 +80,8 @@ const receivableSchema = new mongoose.Schema(
     seller: { type: mongoose.Schema.Types.Mixed, default: null },
     sellerName: { type: String, trim: true },
     sellerCode: { type: String, trim: true },
+    sellerSource: { type: String, enum: ['operator', 'selected'] },
+    operator: { type: mongoose.Schema.Types.Mixed },
     paymentTags: [{ type: String, trim: true }],
     items: { type: [mongoose.Schema.Types.Mixed], default: [] },
     discountValue: { type: Number, default: 0 },
