@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Printing;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -15,7 +16,7 @@ namespace PdvLocalAgent
 {
     public class Program
     {
-        private static readonly string Version = "1.1.11";
+        private static readonly string Version = "1.1.17";
         private static readonly JavaScriptSerializer Serializer = new JavaScriptSerializer();
         private static AgentConfig Config;
         private static Logger Log;
@@ -132,6 +133,9 @@ namespace PdvLocalAgent
                         ok = true,
                         version = Version,
                         supportsMultipleFiscalQr = true,
+                        supportsBoldLarge = true,
+                        supportsAgendaDelivery = true,
+                        supportsCutMargin = true,
                         rasterBuild = "bands128-20260924",
                         queue = new
                         {
@@ -748,6 +752,8 @@ try {
 
     public class ReceiptDocument
     {
+        public string printModel { get; set; }
+        public int blankBeforeCutMm { get; set; }
         public int version { get; set; }
         public string type { get; set; }
         public string title { get; set; }
@@ -771,7 +777,26 @@ try {
         public List<ReceiptQrCode> qrCodes { get; set; }
         public ReceiptFooter footer { get; set; }
         public BudgetInfo budget { get; set; }
+        public List<CashComparisonRow> cashComparison { get; set; }
+        public string cashDifference { get; set; }
+        public string closingNote { get; set; }
         public string fallbackText { get; set; }
+        public List<ReceiptPrintSection> sections { get; set; }
+    }
+
+    public class ReceiptPrintSection
+    {
+        public string title { get; set; }
+        public List<string> lines { get; set; }
+        public List<ReceiptPrintServiceRow> serviceRows { get; set; }
+        public string formattedTotal { get; set; }
+    }
+
+    public class ReceiptPrintServiceRow
+    {
+        public string label { get; set; }
+        public string value { get; set; }
+        public List<string> details { get; set; }
     }
 
     public class LogoInfo
@@ -793,6 +818,7 @@ try {
         public string pdv { get; set; }
         public string saleCode { get; set; }
         public string operatorName { get; set; }
+        public string sellerName { get; set; }
         public string date { get; set; }
         public string openedAt { get; set; }
         public string closedAt { get; set; }
@@ -900,6 +926,13 @@ try {
         public string label { get; set; }
         public string value { get; set; }
         public double amount { get; set; }
+    }
+
+    public class CashComparisonRow
+    {
+        public string label { get; set; }
+        public string expected { get; set; }
+        public string counted { get; set; }
     }
 
     public class ReceiptSection
@@ -1014,6 +1047,8 @@ try {
 
         public byte[] Render(ReceiptDocument doc)
         {
+            BoldLarge = doc != null && string.Equals(doc.printModel, "bold-large", StringComparison.Ordinal);
+            BlankBeforeCutMm = doc == null ? 0 : Math.Max(0, Math.Min(50, doc.blankBeforeCutMm));
             ApplyDocumentOverrides(doc);
             Initialize();
             if (doc == null)
@@ -1024,6 +1059,14 @@ try {
 
             var type = (doc.type ?? string.Empty).Trim().ToLowerInvariant();
             var variant = (doc.variant ?? string.Empty).Trim().ToLowerInvariant();
+            if (type == "orcamento" || type == "fechamento" || type == "agenda_entrega")
+            {
+                using (var bitmap = RasterReceiptBuilder.Build(doc, string.Equals(doc.paperWidth, "58mm", StringComparison.OrdinalIgnoreCase) ? 384 : 576))
+                {
+                    PrintRasterImage(bitmap);
+                }
+                return Finish();
+            }
             if (type == "nfce" || type == "danfe" || variant.Contains("nfce") || variant.Contains("danfe"))
             {
                 RenderMatricialFiscalCoupon(doc);
@@ -1034,17 +1077,9 @@ try {
                 RenderMatricialCoupon(doc);
                 return Finish();
             }
-            if (type == "fechamento")
-            {
-                RenderFechamento(doc);
-            }
-            else if (type == "agenda_comissoes")
+            if (type == "agenda_comissoes")
             {
                 RenderAgendaComissoes(doc);
-            }
-            else if (type == "orcamento")
-            {
-                RenderBudget(doc);
             }
             else
             {
@@ -1062,7 +1097,17 @@ try {
             using (var bitmap = RasterReceiptBuilder.Build(doc, previewWidth))
             using (var stream = new MemoryStream())
             {
-                bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+                int blank = doc == null ? 0 : Math.Max(0, Math.Min(50, doc.blankBeforeCutMm)) * 8;
+                if (blank == 0) bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+                else using (var preview = new Bitmap(bitmap.Width, bitmap.Height + blank))
+                {
+                    using (var graphics = Graphics.FromImage(preview))
+                    {
+                        graphics.Clear(Color.White);
+                        graphics.DrawImageUnscaled(bitmap, 0, 0);
+                    }
+                    preview.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+                }
                 return stream.ToArray();
             }
         }
@@ -1073,7 +1118,17 @@ try {
             AppendBytes(new byte[] { 0x1B, 0x74, (byte)CodePage.EscPosCode });
             SetAlign(TextAlign.Left);
             SetFont(PreferredFont);
+            if (BoldLarge)
+            {
+                SetBold(true);
+                SetTextSize(1, 2);
+                // 48-dot font A at double height, plus a clear line gap.
+                AppendBytes(new byte[] { 0x1B, 0x33, 54 });
+            }
         }
+
+        private bool BoldLarge;
+        private int BlankBeforeCutMm;
 
         private void ApplyPaperWidthDefaults(string paperWidth)
         {
@@ -1132,6 +1187,14 @@ try {
             }
 
             ApplyPrinterProfile(doc);
+            if (BoldLarge)
+            {
+                // Height grows instead of character width, so the original
+                // item, amount and fiscal columns still fit the same roll.
+                Width = string.Equals(doc.paperWidth, "58mm", StringComparison.OrdinalIgnoreCase) ? 32 : 48;
+                PreferredFont = FontMode.A;
+                RightColumnWidth = Width >= 48 ? 12 : 10;
+            }
         }
 
         private void ApplyPrinterProfile(ReceiptDocument doc)
@@ -1175,6 +1238,9 @@ try {
         private byte[] Finish()
         {
             FeedLines(3);
+            // ESC J uses vertical dots on the supported 203 dpi thermal agents.
+            for (int remaining = BlankBeforeCutMm * 8; remaining > 0; remaining -= 255)
+                AppendBytes(new byte[] { 0x1B, 0x4A, (byte)Math.Min(255, remaining) });
             Cut();
             return Buffer.ToArray();
         }
@@ -1201,10 +1267,10 @@ try {
 
             string pdv = meta != null ? meta.pdv : string.Empty;
             string saleCode = meta != null ? meta.saleCode : string.Empty;
-            string operatorName = meta != null ? (meta.@operator ?? meta.operatorName) : string.Empty;
             string date = meta != null ? meta.date : string.Empty;
             PrintMetaPair("PDV", pdv, "Venda", saleCode);
-            PrintMetaPair("Operador", operatorName, "Data", date);
+            if (meta != null) PrintMetaLine("Vendedor", meta.sellerName);
+            PrintMetaLine("Data", date);
 
             RenderSaleBody(doc);
         }
@@ -1234,18 +1300,21 @@ try {
             string validity = budget != null ? budget.validUntil : (meta != null ? meta.validUntil : string.Empty);
             string status = budget != null ? budget.status : string.Empty;
             string pdv = meta != null ? meta.pdv : string.Empty;
-            string operatorName = meta != null ? (meta.@operator ?? meta.operatorName) : string.Empty;
             string date = meta != null ? meta.date : string.Empty;
-            PrintMetaPair("Orcamento", code, "Validade", validity);
+            if (string.Equals(doc.title, "Comanda", StringComparison.OrdinalIgnoreCase))
+                AddLineCentered("CODIGO DA COMANDA: " + code, true);
+            else
+                PrintMetaPair("Orcamento", code, "Validade", validity);
             PrintMetaPair("Status", status, "PDV", pdv);
-            PrintMetaPair("Operador", operatorName, "Data", date);
+            if (meta != null) PrintMetaLine("Vendedor", meta.sellerName);
+            PrintMetaLine("Data", date);
 
             RenderSaleBody(doc);
         }
 
         private void RenderMatricialCoupon(ReceiptDocument doc)
         {
-            using (var bitmap = RasterReceiptBuilder.Build(doc, Width <= 32 ? 384 : 576))
+            using (var bitmap = RasterReceiptBuilder.Build(doc, string.Equals(doc.paperWidth, "58mm", StringComparison.OrdinalIgnoreCase) ? 384 : 576))
             {
                 PrintRasterImage(bitmap);
             }
@@ -1257,7 +1326,7 @@ try {
 
         private void RenderMatricialFiscalCoupon(ReceiptDocument doc)
         {
-            using (var bitmap = RasterReceiptBuilder.Build(doc, Width <= 32 ? 384 : 576))
+            using (var bitmap = RasterReceiptBuilder.Build(doc, string.Equals(doc.paperWidth, "58mm", StringComparison.OrdinalIgnoreCase) ? 384 : 576))
             {
                 PrintRasterImage(bitmap);
             }
@@ -1287,7 +1356,6 @@ try {
             string municipalRegistration = meta != null ? meta.municipalRegistration : string.Empty;
             string saleCode = meta != null ? meta.saleCode : string.Empty;
             string pdv = meta != null ? meta.pdv : string.Empty;
-            string operatorName = meta != null ? (meta.@operator ?? meta.operatorName) : string.Empty;
             string date = meta != null ? meta.date : string.Empty;
 
             if (!string.IsNullOrWhiteSpace(storeName))
@@ -1357,7 +1425,7 @@ try {
 
             AddSeparator('-');
             PrintMetaLine("PDV", pdv);
-            PrintMetaLine("Operador", operatorName);
+            if (meta != null) PrintMetaLine("Vendedor", meta.sellerName);
             AddLineCentered(date, false);
             if (!string.IsNullOrWhiteSpace(saleCode))
             {
@@ -1687,7 +1755,7 @@ try {
             }
 
             string code = (item.code ?? string.Empty).Trim();
-            if (code.Length > layout.CodeWidth) code = code.Substring(0, layout.CodeWidth);
+            if (!BoldLarge && code.Length > layout.CodeWidth) code = code.Substring(0, layout.CodeWidth);
             string desc = (item.name ?? string.Empty).Trim();
             string descMain = desc.Length > layout.DescWidth ? desc.Substring(0, layout.DescWidth) : desc;
             string qty = (item.quantity ?? string.Empty).Trim();
@@ -1698,6 +1766,14 @@ try {
                 unitPrice = "X " + unitPrice;
             }
             string total = (item.total ?? string.Empty).Trim();
+
+            if (BoldLarge && (code.Length > layout.CodeWidth || qty.Length > layout.QtyWidth || unitPrice.Length > layout.UnitPriceWidth || total.Length > layout.TotalWidth))
+            {
+                AddLine(string.Join(" ", new[] { code, desc }).Trim());
+                AddLine(FormatColumns("Qtd " + qty + " " + unit + " " + unitPrice, total));
+            }
+            else
+            {
 
             string qtyField = qty.Length > layout.QtyWidth ? qty.Substring(0, layout.QtyWidth) : qty.PadLeft(layout.QtyWidth);
             string unitField = unit.Length > layout.UnitWidth ? unit.Substring(0, layout.UnitWidth) : unit.PadRight(layout.UnitWidth);
@@ -1731,6 +1807,7 @@ try {
                 }
             }
 
+            }
             if (item.discountValue > 0 || !string.IsNullOrWhiteSpace(item.discount))
             {
                 string discountLine = !string.IsNullOrWhiteSpace(item.discount)
@@ -2171,6 +2248,7 @@ try {
 
         private string FormatColumns(string left, string right)
         {
+            if (BoldLarge) return FormatLargeColumns(left, right);
             left = left ?? string.Empty;
             right = right ?? string.Empty;
             int rightWidth = Math.Max(6, RightColumnWidth);
@@ -2188,6 +2266,7 @@ try {
 
         private string FormatColumnsCustom(string left, string right, int rightWidth)
         {
+            if (BoldLarge) return FormatLargeColumns(left, right);
             left = left ?? string.Empty;
             right = right ?? string.Empty;
             rightWidth = Math.Max(6, rightWidth);
@@ -2201,6 +2280,16 @@ try {
                 left = left.Substring(0, leftWidth);
             }
             return left.PadRight(leftWidth) + " " + right.PadLeft(rightWidth);
+        }
+
+        private string FormatLargeColumns(string left, string right)
+        {
+            left = (left ?? string.Empty).Trim();
+            right = (right ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(right)) return left;
+            if (left.Length + right.Length + 1 > Width)
+                return left + "\n" + right.PadLeft(Width);
+            return left.PadRight(Width - right.Length) + right;
         }
 
         private string BuildDanfeItemHeader(DanfeItemLayout layout)
@@ -2500,9 +2589,11 @@ try {
 
         private void AddLine(string text)
         {
-            foreach (var line in WrapText(text))
+            var fragments = BoldLarge ? (text ?? string.Empty).Split('\n') : new[] { text };
+            foreach (var fragment in fragments)
             {
-                WriteLine(line);
+                if (BoldLarge && fragment.Length > 0 && fragment.Length <= Width) WriteLine(fragment);
+                else foreach (var line in WrapText(fragment)) WriteLine(line);
             }
         }
 
@@ -2545,7 +2636,7 @@ try {
 
         private void SetBold(bool enabled)
         {
-            AppendBytes(new byte[] { 0x1B, 0x45, enabled ? (byte)1 : (byte)0 });
+            AppendBytes(new byte[] { 0x1B, 0x45, enabled || BoldLarge ? (byte)1 : (byte)0 });
         }
 
         private void SetUnderline(bool enabled)
@@ -2561,7 +2652,7 @@ try {
         private void SetTextSize(int widthMultiplier, int heightMultiplier)
         {
             widthMultiplier = Math.Max(1, Math.Min(2, widthMultiplier));
-            heightMultiplier = Math.Max(1, Math.Min(2, heightMultiplier));
+            heightMultiplier = BoldLarge ? 2 : Math.Max(1, Math.Min(2, heightMultiplier));
             int value = ((widthMultiplier - 1) << 4) | (heightMultiplier - 1);
             AppendBytes(new byte[] { 0x1D, 0x21, (byte)value });
         }
@@ -2711,6 +2802,12 @@ try {
         public static Bitmap Build(ReceiptDocument doc, int pixelWidth)
         {
             pixelWidth = pixelWidth <= 384 ? 384 : 576;
+            if (doc != null && string.Equals(doc.type, "agenda_entrega", StringComparison.OrdinalIgnoreCase))
+                return BuildAgendaDelivery(doc, pixelWidth);
+            if (doc != null && string.Equals(doc.type, "orcamento", StringComparison.OrdinalIgnoreCase))
+                return BuildBusinessDocument(doc, pixelWidth, true);
+            if (doc != null && string.Equals(doc.type, "fechamento", StringComparison.OrdinalIgnoreCase))
+                return BuildBusinessDocument(doc, pixelWidth, false);
             if (doc != null && string.Equals(doc.type, "agenda_comissoes", StringComparison.OrdinalIgnoreCase))
             {
                 return BuildAgendaComissoes(doc, pixelWidth);
@@ -2722,6 +2819,9 @@ try {
             bool isDelivery = doc != null && (string.Equals(documentType, "delivery", StringComparison.OrdinalIgnoreCase) || doc.delivery != null);
             int fiscalDocumentCount = doc != null && doc.qrCodes != null ? doc.qrCodes.Count : 0;
             int canvasHeight = (fiscalDocumentCount * 900) + Math.Max(1800, 1500 + (estimatedItems * 150) + (isDelivery ? 600 : 0) + (isFiscal ? 450 : 0));
+            bool boldLarge = doc != null && string.Equals(doc.printModel, "bold-large", StringComparison.Ordinal);
+            float enlargement = boldLarge ? 5f : 0f;
+            if (boldLarge) canvasHeight += 2000 + (estimatedItems * 150);
             var canvas = new Bitmap(pixelWidth, canvasHeight, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
             float y = 22f;
             int margin = pixelWidth <= 384 ? 16 : 22;
@@ -2729,16 +2829,16 @@ try {
 
             using (var graphics = Graphics.FromImage(canvas))
             using (var black = new SolidBrush(Color.Black))
-            using (var storeFont = new Font("Arial", pixelWidth <= 384 ? 25f : 30f, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var legalFont = new Font("Arial", pixelWidth <= 384 ? 14f : 16f, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (var bodyFont = new Font("Arial", pixelWidth <= 384 ? 14f : 16f, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (var bodyBold = new Font("Arial", pixelWidth <= 384 ? 14f : 16f, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var titleFont = new Font("Arial", pixelWidth <= 384 ? 18f : 21f, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var totalFont = new Font("Arial", pixelWidth <= 384 ? 19f : 23f, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var itemFont = new Font("Arial", pixelWidth <= 384 ? 12f : 14f, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (var itemBold = new Font("Arial", pixelWidth <= 384 ? 11f : 13f, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var smallFont = new Font("Arial", pixelWidth <= 384 ? 11f : 13f, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (var smallBold = new Font("Arial", pixelWidth <= 384 ? 11f : 13f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var storeFont = new Font("Arial", (pixelWidth <= 384 ? 25f : 30f) + enlargement, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var legalFont = new Font("Arial", (pixelWidth <= 384 ? 14f : 16f) + enlargement, boldLarge ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var bodyFont = new Font("Arial", (pixelWidth <= 384 ? 14f : 16f) + enlargement, boldLarge ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var bodyBold = new Font("Arial", (pixelWidth <= 384 ? 14f : 16f) + enlargement, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var titleFont = new Font("Arial", (pixelWidth <= 384 ? 18f : 21f) + enlargement, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var totalFont = new Font("Arial", (pixelWidth <= 384 ? 19f : 23f) + enlargement, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var itemFont = new Font("Arial", (pixelWidth <= 384 ? 12f : 14f) + enlargement, boldLarge ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var itemBold = new Font("Arial", (pixelWidth <= 384 ? 11f : 13f) + enlargement, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var smallFont = new Font("Arial", (pixelWidth <= 384 ? 11f : 13f) + enlargement, boldLarge ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var smallBold = new Font("Arial", (pixelWidth <= 384 ? 11f : 13f) + enlargement, FontStyle.Bold, GraphicsUnit.Pixel))
             using (var dashed = new Pen(Color.Black, 1f))
             {
                 graphics.Clear(Color.White);
@@ -2756,7 +2856,6 @@ try {
                 string address = meta != null ? meta.address : string.Empty;
                 string saleCode = meta != null ? meta.saleCode : string.Empty;
                 string pdv = meta != null ? meta.pdv : string.Empty;
-                string operatorName = meta != null ? (meta.@operator ?? meta.operatorName) : string.Empty;
                 string date = meta != null ? meta.date : string.Empty;
 
                 y = DrawCentered(graphics, (store ?? "E o Bicho").ToUpperInvariant(), FitFont(graphics, store ?? "E o Bicho", storeFont, contentWidth), black, margin, y, contentWidth, 3f);
@@ -2783,8 +2882,12 @@ try {
 
                 float[] widths = new float[] { .105f, .365f, .09f, .075f, .18f, .185f };
                 string[] headers = new string[] { "CÓD.", "DESCRIÇÃO", "QTD.", "UN", "VL.UN", "VL.ITEM" };
-                DrawTableRow(graphics, headers, itemBold, black, margin, y, contentWidth, widths, 22f, true);
-                y += 25f;
+                if (boldLarge) y = DrawLeft(graphics, "ITENS · QTD. × VL.UN · VL.ITEM", itemBold, black, margin, y, contentWidth, 5f);
+                else
+                {
+                    DrawTableRow(graphics, headers, itemBold, black, margin, y, contentWidth, widths, 22f, true);
+                    y += 25f;
+                }
                 DrawSeparator(graphics, dashed, margin, y, contentWidth); y += 10f;
 
                 if (doc != null && doc.items != null)
@@ -2792,6 +2895,12 @@ try {
                     foreach (ReceiptItem item in doc.items)
                     {
                         if (item == null) continue;
+                        if (boldLarge)
+                        {
+                            y = DrawLeft(graphics, (item.code + " " + item.name).Trim(), itemFont, black, margin, y, contentWidth, 1f);
+                            y = DrawValueRow(graphics, item.quantity + " UN × " + StripCurrency(item.unitPrice), StripCurrency(item.total), itemFont, black, margin, y, contentWidth, 7f, true);
+                            continue;
+                        }
                         string[] cells = new string[] { item.code ?? string.Empty, item.name ?? string.Empty, item.quantity ?? string.Empty, "UN", StripCurrency(item.unitPrice), StripCurrency(item.total) };
                         float descWidth = contentWidth * widths[1] - 5f;
                         float measured = MeasureWrappedHeight(graphics, cells[1], itemFont, descWidth);
@@ -2802,22 +2911,22 @@ try {
                 }
 
                 y += 3f; DrawSeparator(graphics, dashed, margin, y, contentWidth); y += 12f;
-                y = DrawValueRow(graphics, "Total bruto", totals != null ? totals.subtotal : string.Empty, bodyFont, black, margin, y, contentWidth, 3f);
+                y = DrawValueRow(graphics, "Total bruto", totals != null ? totals.subtotal : string.Empty, bodyFont, black, margin, y, contentWidth, 3f, boldLarge);
                 if (totals != null && totals.discountValue > 0)
-                    y = DrawValueRow(graphics, "Desconto", totals.discount, bodyFont, black, margin, y, contentWidth, 3f);
+                    y = DrawValueRow(graphics, "Desconto", totals.discount, bodyFont, black, margin, y, contentWidth, 3f, boldLarge);
                 if (totals != null && totals.additionValue > 0)
-                    y = DrawValueRow(graphics, "Acréscimo", totals.addition, bodyFont, black, margin, y, contentWidth, 3f);
-                y = DrawValueRow(graphics, "TOTAL", totals != null ? totals.total : string.Empty, totalFont, black, margin, y, contentWidth, 4f);
+                    y = DrawValueRow(graphics, "Acréscimo", totals.addition, bodyFont, black, margin, y, contentWidth, 3f, boldLarge);
+                y = DrawValueRow(graphics, "TOTAL", totals != null ? totals.total : string.Empty, totalFont, black, margin, y, contentWidth, 4f, boldLarge);
                 if (doc != null && doc.payments != null)
                 {
                     foreach (ReceiptPayment payment in doc.payments)
                     {
                         if (payment == null) continue;
-                        y = DrawValueRow(graphics, payment.label ?? "Pagamento", payment.value ?? string.Empty, bodyFont, black, margin, y, contentWidth, 3f);
+                        y = DrawValueRow(graphics, payment.label ?? "Pagamento", payment.value ?? string.Empty, bodyFont, black, margin, y, contentWidth, 3f, boldLarge);
                     }
                 }
                 if (totals != null && totals.changeValue > 0)
-                    y = DrawValueRow(graphics, "Troco", totals.change, bodyFont, black, margin, y, contentWidth, 3f);
+                    y = DrawValueRow(graphics, "Troco", totals.change, bodyFont, black, margin, y, contentWidth, 3f, boldLarge);
 
                 if (isDelivery)
                 {
@@ -2858,7 +2967,7 @@ try {
 
                 y += 4f; DrawSeparator(graphics, dashed, margin, y, contentWidth); y += 12f;
                 if (!string.IsNullOrWhiteSpace(pdv)) y = DrawLeft(graphics, "PDV: " + pdv, smallFont, black, margin, y, contentWidth, 2f);
-                if (!string.IsNullOrWhiteSpace(operatorName)) y = DrawLeft(graphics, "Operador: " + operatorName, smallFont, black, margin, y, contentWidth, 2f);
+                if (meta != null && !string.IsNullOrWhiteSpace(meta.sellerName)) y = DrawLeft(graphics, "Vendedor: " + meta.sellerName, smallBold, black, margin, y, contentWidth, 2f);
                 if (!string.IsNullOrWhiteSpace(date)) y = DrawCentered(graphics, date, smallFont, black, margin, y, contentWidth, 2f);
                 if (!string.IsNullOrWhiteSpace(saleCode))
                 {
@@ -2932,6 +3041,7 @@ try {
                         foreach (string line in doc.footer.lines) y = DrawCentered(graphics, line, smallFont, black, margin, y + 3f, contentWidth, 2f);
                 }
 
+                if (boldLarge && y + 24f > canvas.Height) throw new InvalidOperationException("O comprovante excede o tamanho de impressão.");
                 int finalHeight = Math.Min(canvas.Height, Math.Max(240, (int)Math.Ceiling(y + 24f)));
                 var result = new Bitmap(pixelWidth, finalHeight, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
                 using (var finalGraphics = Graphics.FromImage(result))
@@ -2944,19 +3054,285 @@ try {
             }
         }
 
+        private static Bitmap BuildBusinessDocument(ReceiptDocument doc, int pixelWidth, bool budget)
+        {
+            bool bold = string.Equals(doc.printModel, "bold-large", StringComparison.Ordinal);
+            float large = bold ? 5f : 0f;
+            int margin = pixelWidth <= 384 ? 16 : 22;
+            int width = pixelWidth - margin * 2;
+            int itemCount = (doc.items == null ? 0 : doc.items.Count) + (doc.cashComparison == null ? 0 : doc.cashComparison.Count)
+                + SectionCount(doc.previsto) + SectionCount(doc.apurado) + SectionCount(doc.recebimentos)
+                + (doc.payments == null ? 0 : doc.payments.Count);
+            int textSize = doc.items == null ? 0 : doc.items.Sum(item => item == null ? 0 : (item.name ?? "").Length);
+            int canvasHeight = 1750 + itemCount * (bold ? 130 : 90) + textSize * 3
+                + (doc.footer == null || doc.footer.lines == null ? 0 : doc.footer.lines.Sum(line => (line ?? "").Length * 3));
+            using (var canvas = new Bitmap(pixelWidth, canvasHeight, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
+            using (var g = Graphics.FromImage(canvas))
+            using (var ink = new SolidBrush(Color.Black))
+            using (var rule = new Pen(Color.Black, 1f))
+            using (var storeFont = new Font("Arial", (pixelWidth <= 384 ? 23f : 28f) + large, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var title = new Font("Arial", (pixelWidth <= 384 ? 20f : 23f) + large, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var regular = new Font("Arial", (pixelWidth <= 384 ? 14f : 16f) + large, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var section = new Font("Arial", regular.Size, FontStyle.Bold, GraphicsUnit.Pixel))
+            {
+                g.Clear(Color.White);
+                g.PageUnit = GraphicsUnit.Pixel;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
+                float y = 19f;
+                Action line = () => { y += 5f; DrawSeparator(g, rule, margin, y, width); y += 10f; };
+                Action<string, string> metaLine = (label, value) => {
+                    if (!string.IsNullOrWhiteSpace(value)) y = DrawLeft(g, label + value, regular, ink, margin, y, width, 3f);
+                };
+                Action<string> heading = label => { y = DrawLeft(g, label, section, ink, margin, y, width, 5f); };
+                Action<string, string> amount = (label, value) => {
+                    if (!string.IsNullOrWhiteSpace(value)) y = DrawValueRow(g, label, value, regular, ink, margin, y, width, 4f, true);
+                };
+                var meta = doc.meta ?? new ReceiptMeta();
+                y = DrawCentered(g, meta.store, storeFont, ink, margin, y, width, 3f);
+                if (!string.Equals(meta.store, meta.legalName, StringComparison.OrdinalIgnoreCase))
+                    y = DrawCentered(g, meta.legalName, regular, ink, margin, y, width, 2f);
+                y = DrawCentered(g, meta.address, regular, ink, margin, y, width, 2f);
+                if (!string.IsNullOrWhiteSpace(meta.cnpj)) y = DrawCentered(g, "CNPJ: " + meta.cnpj, regular, ink, margin, y, width, 2f);
+                if (!string.IsNullOrWhiteSpace(meta.phone)) y = DrawCentered(g, "Telefone: " + meta.phone, regular, ink, margin, y, width, 2f);
+                line();
+                bool command = budget && string.Equals(doc.title, "Comanda", StringComparison.OrdinalIgnoreCase);
+                y = DrawCentered(g, command ? "COMANDA" : budget ? "ORÇAMENTO" : "FECHAMENTO DE CAIXA", title, ink, margin, y, width, 5f);
+                string code = budget && doc.budget != null ? doc.budget.code : meta.budgetCode;
+                y = DrawCentered(g, command ? "Código da comanda: " + code : string.IsNullOrWhiteSpace(code) ? meta.saleCode : code, section, ink, margin, y, width, 5f);
+                if (budget)
+                {
+                    metaLine("Emitido em: ", meta.date);
+                    if (!command) metaLine("Validade: ", doc.budget == null ? meta.validUntil : doc.budget.validUntil);
+                    metaLine("Situação: ", doc.budget == null ? "" : doc.budget.status);
+                    metaLine("Vendedor: ", meta.sellerName);
+                }
+                else
+                {
+                    metaLine("Abertura: ", meta.openedAt);
+                    metaLine("Fechamento: ", meta.closedAt);
+                    metaLine("Operador: ", meta.@operator ?? meta.operatorName);
+                }
+                metaLine("PDV: ", meta.pdv);
+                line();
+                if (budget)
+                {
+                    if (doc.customer != null && !string.IsNullOrWhiteSpace(doc.customer.name))
+                    {
+                        heading("CLIENTE");
+                        metaLine("", doc.customer.name);
+                        metaLine("Documento: ", doc.customer.document);
+                        metaLine("Pet: ", doc.customer.pet);
+                        foreach (string phone in BuildCustomerPhoneLines(doc.customer)) metaLine("", phone);
+                        metaLine("Endereço: ", doc.customer.address);
+                        line();
+                    }
+                    heading("ITENS");
+                    float[] widths = command && pixelWidth <= 384 ? new[] { .095f, .445f, .255f, .205f } : new[] { .075f, .465f, .255f, .205f };
+                    if (!bold) y = DrawBusinessRow(g, new[] { "#", "DESCRIÇÃO", "QTD. × UNIT.", "TOTAL" }, widths, section, ink, margin, y, width, 5f);
+                    foreach (ReceiptItem item in doc.items ?? new List<ReceiptItem>())
+                    {
+                        if (item == null) continue;
+                        string qtyAndPrice = item.quantity + " × " + StripCurrency(item.unitPrice);
+                        if (bold)
+                        {
+                            y = DrawLeft(g, (item.code + "  " + item.name).Trim(), section, ink, margin, y, width, 2f);
+                            y = DrawValueRow(g, qtyAndPrice, item.total, regular, ink, margin, y, width, 7f, true);
+                        }
+                        else
+                        {
+                            string description = item.name + (string.IsNullOrWhiteSpace(item.code) ? "" : "\nCód. " + item.code);
+                            y = DrawBusinessRow(g, new[] { item.index, description, qtyAndPrice, StripCurrency(item.total) }, widths, regular, ink, margin, y, width, 6f);
+                        }
+                    }
+                    line();
+                    var total = doc.totals ?? new ReceiptTotals();
+                    amount("Subtotal", total.subtotal);
+                    if (total.discountValue > 0) amount("Desconto", total.discount);
+                    if (total.additionValue > 0) amount("Acréscimo", total.addition);
+                    y = DrawValueRow(g, "TOTAL", total.total, title, ink, margin, y, width, 5f, true);
+                    if (doc.payments != null && doc.payments.Any(p => p != null && !string.IsNullOrWhiteSpace(p.value)))
+                    {
+                        line();
+                        heading("PAGAMENTOS SUGERIDOS");
+                        foreach (var payment in doc.payments) if (payment != null) amount(payment.label, payment.value);
+                    }
+                }
+                else
+                {
+                    heading("RESUMO DO CAIXA");
+                    if (doc.summary != null)
+                    {
+                        if (doc.summary.abertura != null) amount("Valor de abertura", doc.summary.abertura.formatted);
+                        if (doc.summary.recebido != null) amount("Recebido", doc.summary.recebido.formatted);
+                        if (doc.summary.recebimentosCliente != null) amount("Recebimentos de clientes", doc.summary.recebimentosCliente.formatted);
+                        if (doc.summary.saldo != null) amount("Saldo", doc.summary.saldo.formatted);
+                    }
+                    var totals = doc.totals ?? new ReceiptTotals();
+                    amount("Total previsto", doc.previsto == null ? totals.subtotal : doc.previsto.formattedTotal);
+                    amount("Total apurado", doc.apurado == null ? totals.total : doc.apurado.formattedTotal);
+                    if (!string.IsNullOrWhiteSpace(doc.cashDifference))
+                        y = DrawValueRow(g, "DIFERENÇA", doc.cashDifference, title, ink, margin, y, width, 5f, true);
+                    line();
+                    if (doc.cashComparison != null && doc.cashComparison.Count > 0)
+                    {
+                        heading("CONFERÊNCIA POR MEIO");
+                        if (bold && pixelWidth <= 384)
+                        {
+                            foreach (var row in doc.cashComparison)
+                            {
+                                if (row == null) continue;
+                                heading(row.label);
+                                amount("Previsto", row.expected);
+                                amount("Apurado", row.counted);
+                                y += 5f;
+                            }
+                        }
+                        else
+                        {
+                            float[] widths = { .40f, .30f, .30f };
+                            y = DrawBusinessRow(g, new[] { "MEIO", "PREVISTO", "APURADO" }, widths, section, ink, margin, y, width, 4f);
+                            foreach (var row in doc.cashComparison)
+                                if (row != null) y = DrawBusinessRow(g, new[] { row.label, row.expected, row.counted }, widths, regular, ink, margin, y, width, 6f);
+                        }
+                    }
+                    else
+                    {
+                        var sections = new[] { doc.recebimentos, doc.previsto, doc.apurado };
+                        var labels = new[] { "RECEBIMENTOS", "PREVISTO POR MEIO", "APURADO POR MEIO" };
+                        for (int i = 0; i < sections.Length; i++)
+                        {
+                            if (SectionCount(sections[i]) == 0) continue;
+                            heading(labels[i]);
+                            foreach (var row in sections[i].items) if (row != null) amount(row.label, row.value);
+                        }
+                    }
+                    metaLine("Observação: ", doc.closingNote);
+                }
+                line();
+                string footer = command ? "COMANDA SEM VALOR FISCAL" : budget ? "ORÇAMENTO SEM VALOR FISCAL" : "CONFERÊNCIA INTERNA • SEM VALOR FISCAL";
+                foreach (var entry in (doc.footer == null ? null : doc.footer.lines) ?? new List<string>())
+                    if (!string.Equals(entry, footer, StringComparison.OrdinalIgnoreCase))
+                        y = DrawCentered(g, entry, regular, ink, margin, y, width, 3f);
+                y = DrawCentered(g, footer, section, ink, margin, y + 3f, width, 3f);
+                return canvas.Clone(new Rectangle(0, 0, pixelWidth, Math.Min(canvasHeight, (int)Math.Ceiling(y + 13f))), canvas.PixelFormat);
+            }
+        }
+
+        private static int SectionCount(ReceiptSection section)
+        {
+            return section == null || section.items == null ? 0 : section.items.Count;
+        }
+
+        private static float DrawBusinessRow(Graphics g, string[] cells, float[] columns, Font font, Brush ink, float x, float y, float width, float gap)
+        {
+            float height = 0f;
+            for (int i = 0; i < cells.Length; i++)
+                height = Math.Max(height, MeasureWrappedHeight(g, cells[i], font, width * columns[i] - 6f));
+            for (int i = 0; i < cells.Length; i++)
+            {
+                float colWidth = width * columns[i];
+                using (var format = new StringFormat { Alignment = i < (cells.Length == 3 ? 1 : 2) ? StringAlignment.Near : StringAlignment.Far })
+                    g.DrawString(cells[i] ?? "", font, ink, new RectangleF(x + 2f, y, colWidth - 6f, height + 3f), format);
+                x += colWidth;
+            }
+            return y + height + gap;
+        }
+
+        private static Bitmap BuildAgendaDelivery(ReceiptDocument doc, int pixelWidth)
+        {
+            using (var measure = new Bitmap(pixelWidth, 1))
+            using (var graphics = Graphics.FromImage(measure))
+            {
+                int height = (int)Math.Ceiling(DrawAgendaDelivery(graphics, doc, pixelWidth));
+                if (height > 24000) throw new InvalidOperationException("A comanda excede o tamanho de impressão.");
+                var result = new Bitmap(pixelWidth, height, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+                using (var output = Graphics.FromImage(result))
+                    DrawAgendaDelivery(output, doc, pixelWidth);
+                return result;
+            }
+        }
+
+        private static float DrawAgendaDelivery(Graphics graphics, ReceiptDocument doc, int pixelWidth)
+        {
+            bool boldLarge = string.Equals(doc.printModel, "bold-large", StringComparison.Ordinal);
+            float margin = pixelWidth <= 384 ? 16f : 22f;
+            float width = pixelWidth - margin * 2f;
+            float bodySize = (pixelWidth <= 384 ? 15f : 18f) + (boldLarge ? 5f : 0f);
+            float y = 18f;
+            using (var ink = new SolidBrush(Color.Black))
+            using (var title = new Font("Arial", bodySize + 7f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var heading = new Font("Arial", bodySize + 1f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var body = new Font("Arial", bodySize, boldLarge ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var total = new Font("Arial", bodySize + 4f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var separator = new Pen(Color.Black, 1f))
+            {
+                graphics.Clear(Color.White);
+                graphics.PageUnit = GraphicsUnit.Pixel;
+                graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
+                y = DrawCentered(graphics, doc.meta != null ? doc.meta.store : "", heading, ink, margin, y, width, 4f);
+                y = DrawCentered(graphics, doc.title ?? "COMANDA DE ENTREGA", title, ink, margin, y, width, 8f);
+                foreach (var section in doc.sections ?? new List<ReceiptPrintSection>())
+                {
+                    if (section == null) continue;
+                    DrawSeparator(graphics, separator, margin, y, width); y += 8f;
+                    y = DrawLeft(graphics, section.title, heading, ink, margin, y, width, 4f);
+                    if (section.serviceRows != null && section.serviceRows.Count > 0)
+                    {
+                        foreach (var row in section.serviceRows)
+                        {
+                            if (row == null) continue;
+                            y = DrawAgendaDeliveryValueRow(graphics, row.label, row.value, body, ink, margin, y, width, 3f);
+                            foreach (string detail in row.details ?? new List<string>())
+                                y = DrawLeft(graphics, detail, body, ink, margin + 8f, y, width - 8f, 3f);
+                            y += 5f;
+                        }
+                        DrawSeparator(graphics, separator, margin, y, width); y += 8f;
+                        y = DrawAgendaDeliveryValueRow(graphics, "TOTAL", section.formattedTotal, total, ink, margin, y, width, 4f);
+                    }
+                    else
+                    {
+                        foreach (string line in section.lines ?? new List<string>())
+                            y = DrawLeft(graphics, line, body, ink, margin, y, width, 4f);
+                    }
+                    y += 7f;
+                }
+                DrawSeparator(graphics, separator, margin, y, width); y += 8f;
+                if (doc.footer != null && doc.footer.lines != null)
+                    foreach (string line in doc.footer.lines)
+                        y = DrawCentered(graphics, line, body, ink, margin, y, width, 4f);
+                return y + 14f;
+            }
+        }
+
+        private static float DrawAgendaDeliveryValueRow(Graphics g, string label, string value, Font font, Brush ink, float x, float y, float width, float gap)
+        {
+            float rightWidth = Math.Min(width * .48f, Math.Max(width * .29f, g.MeasureString(value ?? "", font).Width + 10f));
+            float leftWidth = width - rightWidth - 8f;
+            float height = Math.Max(MeasureWrappedHeight(g, label, font, leftWidth), MeasureWrappedHeight(g, value, font, rightWidth));
+            using (var left = new StringFormat { Alignment = StringAlignment.Near, Trimming = StringTrimming.Word })
+            using (var right = new StringFormat { Alignment = StringAlignment.Far, Trimming = StringTrimming.Word })
+            {
+                g.DrawString(label ?? "", font, ink, new RectangleF(x, y, leftWidth, height + 3f), left);
+                g.DrawString(value ?? "", font, ink, new RectangleF(x + width - rightWidth, y, rightWidth, height + 3f), right);
+            }
+            return y + height + gap;
+        }
+
         private static Bitmap BuildAgendaComissoes(ReceiptDocument doc, int pixelWidth)
         {
+            bool boldLarge = string.Equals(doc.printModel, "bold-large", StringComparison.Ordinal);
             int itemCount = doc.recebimentos != null && doc.recebimentos.items != null ? doc.recebimentos.items.Count : 0;
             int canvasHeight = Math.Max(260, 180 + (itemCount * 32));
+            if (boldLarge) canvasHeight = 360 + (itemCount * 120);
             var canvas = new Bitmap(pixelWidth, canvasHeight, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
             int margin = pixelWidth <= 384 ? 16 : 22;
             float contentWidth = pixelWidth - (margin * 2);
             float y = 20f;
             using (var graphics = Graphics.FromImage(canvas))
             using (var black = new SolidBrush(Color.Black))
-            using (var titleFont = new Font("Arial", pixelWidth <= 384 ? 22f : 27f, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var bodyFont = new Font("Arial", pixelWidth <= 384 ? 14f : 16f, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (var totalFont = new Font("Arial", pixelWidth <= 384 ? 18f : 21f, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var titleFont = new Font("Arial", (pixelWidth <= 384 ? 22f : 27f) + (boldLarge ? 5f : 0f), FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var bodyFont = new Font("Arial", (pixelWidth <= 384 ? 14f : 16f) + (boldLarge ? 5f : 0f), boldLarge ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var totalFont = new Font("Arial", (pixelWidth <= 384 ? 18f : 21f) + (boldLarge ? 5f : 0f), FontStyle.Bold, GraphicsUnit.Pixel))
             using (var separator = new Pen(Color.Black, 1f))
             {
                 graphics.Clear(Color.White);
@@ -2971,11 +3347,12 @@ try {
                     foreach (var row in doc.recebimentos.items)
                     {
                         if (row == null) continue;
-                        y = DrawValueRow(graphics, row.label ?? string.Empty, row.value ?? string.Empty, bodyFont, black, margin, y, contentWidth, 4f);
+                        y = DrawValueRow(graphics, row.label ?? string.Empty, row.value ?? string.Empty, bodyFont, black, margin, y, contentWidth, 4f, boldLarge);
                     }
                 }
                 y += 2f; DrawSeparator(graphics, separator, margin, y, contentWidth); y += 11f;
-                y = DrawValueRow(graphics, "TOTAL", doc.recebimentos != null ? (doc.recebimentos.formattedTotal ?? string.Empty) : string.Empty, totalFont, black, margin, y, contentWidth, 4f);
+                y = DrawValueRow(graphics, "TOTAL", doc.recebimentos != null ? (doc.recebimentos.formattedTotal ?? string.Empty) : string.Empty, totalFont, black, margin, y, contentWidth, 4f, boldLarge);
+                if (boldLarge && y + 20f > canvas.Height) throw new InvalidOperationException("O relatório excede o tamanho de impressão; reduza o período.");
                 int finalHeight = Math.Min(canvas.Height, Math.Max(220, (int)Math.Ceiling(y + 20f)));
                 var result = new Bitmap(pixelWidth, finalHeight, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
                 using (var finalGraphics = Graphics.FromImage(result))
@@ -3094,7 +3471,7 @@ try {
             }
         }
 
-        private static float DrawValueRow(Graphics g, string label, string value, Font font, Brush brush, float x, float y, float width, float gap)
+        private static float DrawValueRow(Graphics g, string label, string value, Font font, Brush brush, float x, float y, float width, float gap, bool wrap = false)
         {
             using (var left = new StringFormat())
             using (var right = new StringFormat())
@@ -3102,7 +3479,9 @@ try {
                 left.Alignment = StringAlignment.Near;
                 right.Alignment = StringAlignment.Far;
                 float height = g.MeasureString("Ag", font).Height;
-                g.DrawString(label ?? string.Empty, font, brush, new RectangleF(x, y, width * .58f, height + 3f), left);
+                float leftWidth = width * (wrap ? .53f : .58f);
+                if (wrap) height = Math.Max(MeasureWrappedHeight(g, label, font, leftWidth), MeasureWrappedHeight(g, value, font, width * .45f));
+                g.DrawString(label ?? string.Empty, font, brush, new RectangleF(x, y, leftWidth, height + 3f), left);
                 g.DrawString(value ?? string.Empty, font, brush, new RectangleF(x + width * .55f, y, width * .45f, height + 3f), right);
                 return y + height + gap;
             }

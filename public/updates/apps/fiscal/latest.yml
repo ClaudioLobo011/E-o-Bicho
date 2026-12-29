@@ -1,12 +1,12 @@
-version: 1.0.7
+version: 1.0.8
 files:
   - url: >-
-      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/fiscal-1.0.7/Fiscal-1.0.7-Atualizacao.exe
+      https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/fiscal-1.0.8/Fiscal-1.0.8-Atualizacao.exe
     sha512: >-
-      imyJLVpDg3bXqW6H9kCwTq7ZSM+Gq8LInYuX1iHKTCnhNYjQhteRiBsTMxfvUV1sdQgJZtZl0n/rJ1wgVcJCJg==
-    size: 102612489
+      qMPGeTxCw7hOhwZk2ecZA/BCktR9kfGjfvvePd8Kitd0zqD5smhaDIWzgPHEht1QBhoxZuG0jwDk1NiWwA/H7w==
+    size: 102612336
 path: >-
-  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/fiscal-1.0.7/Fiscal-1.0.7-Atualizacao.exe
+  https://github.com/ClaudioLobo011/E-o-Bicho/releases/download/fiscal-1.0.8/Fiscal-1.0.8-Atualizacao.exe
 sha512: >-
-  imyJLVpDg3bXqW6H9kCwTq7ZSM+Gq8LInYuX1iHKTCnhNYjQhteRiBsTMxfvUV1sdQgJZtZl0n/rJ1wgVcJCJg==
-releaseDate: '2026-12-23T19:14:55.627Z'
+  qMPGeTxCw7hOhwZk2ecZA/BCktR9kfGjfvvePd8Kitd0zqD5smhaDIWzgPHEht1QBhoxZuG0jwDk1NiWwA/H7w==
+releaseDate: '2026-12-29T21:53:08.367Z'
